@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { MessageCircle } from 'lucide-react';
 import { BUSINESS_CONFIG } from '../config/business';
@@ -8,14 +8,27 @@ import { Navbar } from '../components/navigation/Navbar';
 
 export const MainLayout: React.FC = () => {
   const location = useLocation();
+  const prevPathRef = useRef<string>(location.pathname);
   const isHome = location.pathname === '/';
 
   useEffect(() => {
+    const prevPath = prevPathRef.current;
+    prevPathRef.current = location.pathname;
+
     if (location.hash === '#about') {
       setTimeout(() => {
         document.getElementById('about')?.scrollIntoView({ behavior: 'smooth' });
       }, 80);
-    } else {
+      return;
+    }
+
+    // Preserve current scroll position when switching between /book* tabs so the page never yanks to the top
+    const stayedWithinBookingFlow =
+      prevPath.startsWith('/book') &&
+      location.pathname.startsWith('/book') &&
+      !location.pathname.startsWith('/booking/confirmation');
+
+    if (!stayedWithinBookingFlow) {
       window.scrollTo({ top: 0, behavior: 'auto' });
     }
   }, [location.pathname, location.hash]);
@@ -23,7 +36,7 @@ export const MainLayout: React.FC = () => {
   const hasMobileStickyBar =
     location.pathname.startsWith('/fleet/') ||
     location.pathname.startsWith('/packages/') ||
-    location.pathname === '/book';
+    location.pathname.startsWith('/book');
 
   const whatsappHref = buildWhatsAppUrl(
     BUSINESS_CONFIG.contact.whatsappNumber,

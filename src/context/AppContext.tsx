@@ -1,342 +1,1165 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { BUSINESS_CONFIG, type VehicleCategoryId } from '../config/business';
 import {
   INITIAL_ACTIVITIES,
   INITIAL_BOOKINGS,
+  INITIAL_DEPARTURES,
   INITIAL_DRIVERS,
   INITIAL_FLEET_UNITS,
+  INITIAL_QUOTES,
   INITIAL_TRIPS,
 } from '../data/mockData';
 import { VEHICLE_CATEGORIES } from '../data/vehicles';
 import type {
   ActivityEvent,
-  BookingDraft,
   BookingRecord,
   BookingStatus,
   DriverProfile,
-  FleetAvailabilityStatus,
   FleetUnit,
+  PackageDraft,
+  PrivateHireDraft,
+  QuoteLineItem,
+  QuoteRecord,
+  QuoteStatus,
+  ScheduledDeparture,
+  SharedSeatDraft,
   TripRecord,
   TripStatus,
-  VehicleCategory,
 } from '../types';
-import { calculateIndicativeFare } from '../utils/fareCalculator';
 import { getTodayIsoDate } from '../utils/formatters';
+import {
+  computeQuoteFinancials,
+  createInitialQuoteLineItems,
+  getDepartureSeatStats,
+  getDriverConflictsForRange,
+  getFleetUnitConflictsForRange,
+} from '../utils/quoteHelpers';
+import { AppContext } from './appContextInstance';
 
-const STORAGE_KEY = 'suranna_travels_demo_state_v1';
+const STORAGE_KEY_V3 = 'suranna_travels_demo_state_v3';
+const STORAGE_KEY_V2 = 'suranna_travels_demo_state_v2';
+const STORAGE_KEY_V1 = 'suranna_travels_demo_state_v1';
 
-interface PersistedState {
+interface PersistedStateV2 {
+  version: 2 | 3;
   bookings: BookingRecord[];
+  departures: ScheduledDeparture[];
+  quotes: QuoteRecord[];
   fleetUnits: FleetUnit[];
   drivers: DriverProfile[];
   trips: TripRecord[];
   activities: ActivityEvent[];
-  categoryRateOverrides: Record<VehicleCategoryId, number>;
-  bookingDraft: BookingDraft;
+  sharedSeatDraft: SharedSeatDraft;
+  privateHireDraft: PrivateHireDraft;
+  packageDraft: PackageDraft;
   latestCompletedBookingId: string | null;
   adminEnteredDemo: boolean;
+  migratedFromV1?: boolean;
 }
 
-const DEFAULT_DRAFT: BookingDraft = {
-  pickup: 'Hyderabad',
+const DEFAULT_SHARED_DRAFT: SharedSeatDraft = {
+  origin: 'Hyderabad',
   destination: 'Tirupati',
-  journeyType: 'Round Trip',
-  travelDate: getTodayIsoDate(2),
-  pickupTime: '06:00',
-  passengers: 5,
-  vehicleCategoryId: 'innova-crysta',
-  distanceKm: 1120,
-  useIllustrativeQuote: false,
+  travelDate: '',
+  departureId: INITIAL_DEPARTURES[0].id,
+  seats: 2,
   customerName: '',
   customerPhone: '',
   customerEmail: '',
   specialInstructions: '',
 };
 
-const DEFAULT_RATE_OVERRIDES: Record<VehicleCategoryId, number> = {
-  'innova-crysta': BUSINESS_CONFIG.pricing.vehicles['innova-crysta'].ratePerKm,
-  'traveller-17': BUSINESS_CONFIG.pricing.vehicles['traveller-17'].ratePerKm,
+const DEFAULT_PRIVATE_DRAFT: PrivateHireDraft = {
+  journeyType: 'Round Trip',
+  pickup: 'Hyderabad',
+  destination: 'Tirupati',
+  intermediateStops: '',
+  travelDate: getTodayIsoDate(3),
+  pickupTime: '06:00',
+  returnDate: getTodayIsoDate(4),
+  passengers: 5,
+  luggageBags: 4,
+  vehicleCategoryId: 'innova-crysta',
+  specialRequirements: '',
+  customerName: '',
+  customerPhone: '',
+  customerEmail: '',
 };
 
-function getInitialPersistedState(): PersistedState {
-  if (typeof window !== 'undefined') {
-    try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as Partial<PersistedState>;
-        if (
-          Array.isArray(parsed.bookings) &&
-          Array.isArray(parsed.fleetUnits) &&
-          Array.isArray(parsed.drivers) &&
-          Array.isArray(parsed.trips)
-        ) {
-          return {
-            bookings: parsed.bookings,
-            fleetUnits: parsed.fleetUnits,
-            drivers: parsed.drivers,
-            trips: parsed.trips,
-            activities: Array.isArray(parsed.activities) ? parsed.activities : INITIAL_ACTIVITIES,
-            categoryRateOverrides: parsed.categoryRateOverrides || DEFAULT_RATE_OVERRIDES,
-            bookingDraft: { ...DEFAULT_DRAFT, ...(parsed.bookingDraft || {}) },
-            latestCompletedBookingId: parsed.latestCompletedBookingId ?? null,
-            adminEnteredDemo: Boolean(parsed.adminEnteredDemo),
-          };
-        }
-      }
-    } catch {
-      // Fallback to clean seed state if storage is unreadable
-    }
-  }
+const DEFAULT_PACKAGE_DRAFT: PackageDraft = {
+  packageId: 'tirupati-sabarimala',
+  destination: 'Tirupati',
+  bookingMode: 'shared-departure',
+  departureId: INITIAL_DEPARTURES[0].id,
+  seats: 2,
+  vehicleCategoryId: 'innova-crysta',
+  pickup: 'Hyderabad',
+  travelDate: getTodayIsoDate(3),
+  pickupTime: '06:00',
+  returnDate: getTodayIsoDate(4),
+  passengers: 5,
+  luggageBags: 4,
+  customerName: '',
+  customerPhone: '',
+  customerEmail: '',
+  specialInstructions: '',
+};
+
+function createFreshSeedState(adminEnteredDemo = false): PersistedStateV2 {
   return {
+    version: 3,
     bookings: INITIAL_BOOKINGS,
+    departures: INITIAL_DEPARTURES,
+    quotes: INITIAL_QUOTES,
     fleetUnits: INITIAL_FLEET_UNITS,
     drivers: INITIAL_DRIVERS,
     trips: INITIAL_TRIPS,
     activities: INITIAL_ACTIVITIES,
-    categoryRateOverrides: DEFAULT_RATE_OVERRIDES,
-    bookingDraft: DEFAULT_DRAFT,
-    latestCompletedBookingId: 'bkg-101',
-    adminEnteredDemo: false,
+    sharedSeatDraft: DEFAULT_SHARED_DRAFT,
+    privateHireDraft: DEFAULT_PRIVATE_DRAFT,
+    packageDraft: DEFAULT_PACKAGE_DRAFT,
+    latestCompletedBookingId: INITIAL_BOOKINGS[0].id,
+    adminEnteredDemo,
   };
 }
 
-interface AppContextValue {
-  bookings: BookingRecord[];
-  fleetUnits: FleetUnit[];
-  drivers: DriverProfile[];
-  trips: TripRecord[];
-  activities: ActivityEvent[];
-  vehicleCategories: VehicleCategory[];
-  bookingDraft: BookingDraft;
-  latestCompletedBookingId: string | null;
-  adminEnteredDemo: boolean;
-  setAdminEnteredDemo: (entered: boolean) => void;
-  updateBookingDraft: (patch: Partial<BookingDraft>) => void;
-  resetBookingDraft: () => void;
-  submitDemoBooking: (draftOverride?: Partial<BookingDraft>) => BookingRecord;
-  updateBookingStatus: (bookingId: string, status: BookingStatus) => void;
-  updateBookingDetails: (bookingId: string, patch: Partial<BookingRecord>) => void;
-  assignTripResources: (
-    tripId: string,
-    fleetUnitId: string | null,
-    driverId: string | null
-  ) => { ok: boolean; error?: string };
-  updateTripStatus: (tripId: string, status: TripStatus) => void;
-  markTripSheetGenerated: (tripId: string) => void;
-  updateFleetUnit: (
-    unitId: string,
-    patch: Partial<Pick<FleetUnit, 'label' | 'ratePerKm' | 'availability' | 'notes'>>
-  ) => void;
-  updateCategoryRate: (categoryId: VehicleCategoryId, newRatePerKm: number) => void;
-  addSampleFleetUnit: (categoryId: VehicleCategoryId, label: string, notes?: string) => FleetUnit;
-  updateDriver: (
-    driverId: string,
-    patch: Partial<Pick<DriverProfile, 'availability' | 'notes' | 'assignedFleetUnitId'>>
-  ) => void;
-  getCategoryAvailabilityStats: (categoryId: VehicleCategoryId) => {
-    total: number;
-    available: number;
-    onTrip: number;
-    unavailable: number;
-  };
-  resetDemoData: () => void;
-}
+/**
+ * Loads v2 state from LocalStorage or executes a safe one-time migration from v1.
+ * Any live v1 bookings are converted to Quote Requests with null bookingValue so
+ * legacy distance * rate totals never silently become approved quotations.
+ */
+function getInitialPersistedState(): { state: PersistedStateV2; notice: string | null } {
+  if (typeof window === 'undefined') {
+    return { state: createFreshSeedState(), notice: null };
+  }
 
-const AppContext = createContext<AppContextValue | undefined>(undefined);
+  try {
+    const rawV3 = window.localStorage.getItem(STORAGE_KEY_V3);
+    if (rawV3) {
+      const parsed = JSON.parse(rawV3) as Partial<PersistedStateV2>;
+      if (
+        parsed.version === 3 &&
+        Array.isArray(parsed.bookings) &&
+        Array.isArray(parsed.departures) &&
+        Array.isArray(parsed.quotes) &&
+        Array.isArray(parsed.fleetUnits) &&
+        Array.isArray(parsed.drivers) &&
+        Array.isArray(parsed.trips)
+      ) {
+        return {
+          state: {
+            version: 3,
+            bookings: parsed.bookings,
+            departures: parsed.departures,
+            quotes: parsed.quotes,
+            fleetUnits: parsed.fleetUnits,
+            drivers: parsed.drivers,
+            trips: parsed.trips,
+            activities: Array.isArray(parsed.activities) ? parsed.activities : INITIAL_ACTIVITIES,
+            sharedSeatDraft: { ...DEFAULT_SHARED_DRAFT, ...(parsed.sharedSeatDraft || {}) },
+            privateHireDraft: { ...DEFAULT_PRIVATE_DRAFT, ...(parsed.privateHireDraft || {}) },
+            packageDraft: { ...DEFAULT_PACKAGE_DRAFT, ...(parsed.packageDraft || {}) },
+            latestCompletedBookingId: parsed.latestCompletedBookingId ?? INITIAL_BOOKINGS[0].id,
+            adminEnteredDemo: Boolean(parsed.adminEnteredDemo),
+            migratedFromV1: parsed.migratedFromV1,
+          },
+          notice: null,
+        };
+      }
+    }
+
+    const rawV2 = window.localStorage.getItem(STORAGE_KEY_V2);
+    if (rawV2) {
+      const parsedV2 = JSON.parse(rawV2) as Partial<PersistedStateV2>;
+      const seed = createFreshSeedState(Boolean(parsedV2.adminEnteredDemo));
+      const liveBookings = (parsedV2.bookings || []).filter((b) => b.isLiveDemoSubmission);
+      const liveQuoteIds = new Set(liveBookings.map((b) => b.quotationId).filter(Boolean));
+      const liveQuotes = (parsedV2.quotes || []).filter((q) => liveQuoteIds.has(q.id));
+      const liveTripIds = new Set(liveBookings.map((b) => b.tripId).filter(Boolean));
+      const liveTrips = (parsedV2.trips || []).filter((t) => liveTripIds.has(t.id));
+
+      seed.bookings = [...liveBookings, ...seed.bookings];
+      seed.quotes = [...liveQuotes, ...seed.quotes];
+      seed.trips = [...liveTrips, ...seed.trips];
+      window.localStorage.removeItem(STORAGE_KEY_V2);
+      return {
+        state: seed,
+        notice:
+          'Updated seeded demo fares & tour quotes to current market benchmarks while retaining your live demo entries.',
+      };
+    }
+
+    const rawV1 = window.localStorage.getItem(STORAGE_KEY_V1);
+    if (rawV1) {
+      const seed = createFreshSeedState();
+      try {
+        const parsedV1 = JSON.parse(rawV1) as {
+          bookings?: Array<{
+            id?: string;
+            reference?: string;
+            isLiveDemoSubmission?: boolean;
+            customerName?: string;
+            customerPhone?: string;
+            customerEmail?: string;
+            specialInstructions?: string;
+            pickup?: string;
+            destination?: string;
+            travelDate?: string;
+            pickupTime?: string;
+            passengers?: number;
+            vehicleCategoryId?: VehicleCategoryId;
+          }>;
+          adminEnteredDemo?: boolean;
+        };
+
+        const liveLegacyBookings = (parsedV1.bookings || []).filter(
+          (b) => b && b.isLiveDemoSubmission && b.customerName && b.pickup && b.destination
+        );
+
+        const migratedBookings: BookingRecord[] = [];
+        const migratedQuotes: QuoteRecord[] = [];
+
+        liveLegacyBookings.forEach((oldB, i) => {
+          const vehicleId: VehicleCategoryId =
+            oldB.vehicleCategoryId === 'traveller-17' ? 'traveller-17' : 'innova-crysta';
+          const quoteId = `qt-mig-${Date.now()}-${i}`;
+          const bId = oldB.id || `bkg-mig-${Date.now()}-${i}`;
+          const ref = oldB.reference || `SRN-MIG-${100 + i}`;
+          const { items } = createInitialQuoteLineItems({
+            pickup: oldB.pickup || 'Hyderabad',
+            destination: oldB.destination || 'Tirupati',
+            journeyType: 'Round Trip',
+            vehicleCategoryId: vehicleId,
+          });
+          // Never turn old distance * rate totals into approved quotes
+          const sanitizedItems = items.map((it) => ({
+            ...it,
+            amount: null,
+            inclusionState: it.inclusionState === 'Separately Charged' ? ('To Be Confirmed' as const) : it.inclusionState,
+          }));
+
+          migratedQuotes.push({
+            id: quoteId,
+            quoteRef: `QT-MIG-${100 + i}`,
+            bookingId: bId,
+            bookingReference: ref,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+            customerName: oldB.customerName || 'Migrated Guest (Demo)',
+            customerPhone: oldB.customerPhone || '+91 90000 00000',
+            customerEmail: oldB.customerEmail,
+            pickup: oldB.pickup || 'Hyderabad',
+            destination: oldB.destination || 'Tirupati',
+            intermediateStops: [],
+            journeyType: 'Round Trip',
+            travelDate: oldB.travelDate || getTodayIsoDate(2),
+            pickupTime: oldB.pickupTime || '06:00',
+            passengers: oldB.passengers || 4,
+            luggageBags: 3,
+            vehicleCategoryId: vehicleId,
+            specialRequirements: oldB.specialInstructions,
+            lineItems: sanitizedItems,
+            discount: 0,
+            taxAmount: 0,
+            subtotal: 0,
+            grandTotal: null,
+            isProvisional: true,
+            status: 'New Request',
+            operatorNotes:
+              'Migrated from legacy v1 submission. Re-priced cleanly under v2 quotation rules.',
+          });
+
+          migratedBookings.push({
+            id: bId,
+            reference: ref,
+            bookingType: 'custom-quote',
+            createdAt: new Date().toISOString(),
+            isLiveDemoSubmission: true,
+            customerName: oldB.customerName || 'Migrated Guest (Demo)',
+            customerPhone: oldB.customerPhone || '+91 90000 00000',
+            customerEmail: oldB.customerEmail,
+            specialInstructions: oldB.specialInstructions,
+            pickup: oldB.pickup || 'Hyderabad',
+            destination: oldB.destination || 'Tirupati',
+            journeyType: 'Round Trip',
+            travelDate: oldB.travelDate || getTodayIsoDate(2),
+            pickupTime: oldB.pickupTime || '06:00',
+            passengers: oldB.passengers || 4,
+            vehicleCategoryId: vehicleId,
+            quotationId: quoteId,
+            bookingValue: null,
+            isProvisionalValue: true,
+            advanceAmount: 0,
+            amountCollectedDemo: 0,
+            bookingStatus: 'Quote Requested',
+            paymentStatus: 'Not Applicable (Enquiry)',
+            assignedFleetUnitId: null,
+            assignedDriverId: null,
+            tripId: null,
+          });
+        });
+
+        seed.bookings = [...migratedBookings, ...seed.bookings];
+        seed.quotes = [...migratedQuotes, ...seed.quotes];
+        seed.adminEnteredDemo = Boolean(parsedV1.adminEnteredDemo);
+        seed.migratedFromV1 = true;
+
+        window.localStorage.removeItem(STORAGE_KEY_V1);
+
+        return {
+          state: seed,
+          notice:
+            migratedBookings.length > 0
+              ? `Upgraded local demo data to v2 schema: ${migratedBookings.length} legacy submission(s) converted to Quote Requests without carrying over legacy per-km totals.`
+              : 'Upgraded local demo storage to v2 multi-mode travel schema.',
+        };
+      } catch {
+        window.localStorage.removeItem(STORAGE_KEY_V1);
+        return {
+          state: createFreshSeedState(),
+          notice: 'Restored clean v2 demo dataset after clearing legacy v1 storage.',
+        };
+      }
+    }
+  } catch {
+    // Fallback to clean seed
+  }
+
+  return { state: createFreshSeedState(), notice: null };
+}
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [state, setState] = useState<PersistedState>(() => getInitialPersistedState());
+  const [initBundle] = useState(() => getInitialPersistedState());
+  const [state, setState] = useState<PersistedStateV2>(initBundle.state);
+  const [migratedNotice, setMigratedNotice] = useState<string | null>(initBundle.notice);
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      window.localStorage.setItem(STORAGE_KEY_V3, JSON.stringify(state));
     } catch {
-      // Ignore storage quota errors gracefully
+      // Ignore quota errors
     }
   }, [state]);
 
-  const vehicleCategories = useMemo<VehicleCategory[]>(() => {
-    return VEHICLE_CATEGORIES.map((cat) => ({
-      ...cat,
-      ratePerKm: state.categoryRateOverrides[cat.id] ?? cat.ratePerKm,
-    }));
-  }, [state.categoryRateOverrides]);
-
-  const getCategoryAvailabilityStats = useCallback(
-    (categoryId: VehicleCategoryId) => {
-      const units = state.fleetUnits.filter((u) => u.categoryId === categoryId);
-      return {
-        total: units.length,
-        available: units.filter((u) => u.availability === 'Available').length,
-        onTrip: units.filter((u) => u.availability === 'On Trip').length,
-        unavailable: units.filter((u) => u.availability === 'Unavailable').length,
-      };
-    },
-    [state.fleetUnits]
-  );
+  const dismissMigratedNotice = useCallback(() => setMigratedNotice(null), []);
 
   const setAdminEnteredDemo = useCallback((entered: boolean) => {
     setState((prev) => ({ ...prev, adminEnteredDemo: entered }));
   }, []);
 
-  const updateBookingDraft = useCallback((patch: Partial<BookingDraft>) => {
-    setState((prev) => ({
-      ...prev,
-      bookingDraft: { ...prev.bookingDraft, ...patch },
-    }));
+  const updateSharedSeatDraft = useCallback((patch: Partial<SharedSeatDraft>) => {
+    setState((prev) => ({ ...prev, sharedSeatDraft: { ...prev.sharedSeatDraft, ...patch } }));
   }, []);
 
-  const resetBookingDraft = useCallback(() => {
-    setState((prev) => ({ ...prev, bookingDraft: DEFAULT_DRAFT }));
+  const updatePrivateHireDraft = useCallback((patch: Partial<PrivateHireDraft>) => {
+    setState((prev) => ({ ...prev, privateHireDraft: { ...prev.privateHireDraft, ...patch } }));
   }, []);
 
-  const submitDemoBooking = useCallback((draftOverride?: Partial<BookingDraft>): BookingRecord => {
-    let createdBooking!: BookingRecord;
+  const updatePackageDraft = useCallback((patch: Partial<PackageDraft>) => {
+    setState((prev) => ({ ...prev, packageDraft: { ...prev.packageDraft, ...patch } }));
+  }, []);
 
-    setState((prev) => {
-      const mergedDraft: BookingDraft = { ...prev.bookingDraft, ...(draftOverride || {}) };
-      const categoryRate =
-        prev.categoryRateOverrides[mergedDraft.vehicleCategoryId] ??
-        BUSINESS_CONFIG.pricing.vehicles[mergedDraft.vehicleCategoryId].ratePerKm;
+  const getDepartureAvailability = useCallback(
+    (departureId: string) => {
+      const dep = state.departures.find((d) => d.id === departureId);
+      if (!dep) return { capacity: 0, reservedSeats: 0, availableSeats: 0 };
+      const stats = getDepartureSeatStats(dep, state.bookings);
+      return { capacity: dep.capacity, ...stats };
+    },
+    [state.departures, state.bookings]
+  );
 
-      const calc = calculateIndicativeFare({
-        pickup: mergedDraft.pickup,
-        destination: mergedDraft.destination,
-        journeyType: mergedDraft.journeyType,
-        vehicleCategoryId: mergedDraft.vehicleCategoryId,
-        distanceKm: mergedDraft.distanceKm,
-        useIllustrativeQuote: mergedDraft.useIllustrativeQuote,
-      });
+  const getCategoryUnitCounts = useCallback(
+    (categoryId: VehicleCategoryId) => {
+      const units = state.fleetUnits.filter((u) => u.categoryId === categoryId);
+      return {
+        total: units.length,
+        operational: units.filter((u) => u.status === 'Available').length,
+        maintenance: units.filter((u) => u.status === 'Maintenance / Unavailable').length,
+      };
+    },
+    [state.fleetUnits]
+  );
 
-      const effectiveTotal = mergedDraft.useIllustrativeQuote
-        ? calc.estimatedBaseFare
-        : calc.distanceKm * categoryRate;
-      const advance = Math.min(BUSINESS_CONFIG.booking.defaultAdvanceAmount, effectiveTotal);
+  // ------------------ SHARED SEAT BOOKING ------------------
+  const submitSharedSeatBooking = useCallback(
+    (
+      override?: Partial<SharedSeatDraft>
+    ): { ok: boolean; booking?: BookingRecord; error?: string } => {
+      const draft: SharedSeatDraft = { ...state.sharedSeatDraft, ...(override || {}) };
+      const dep = state.departures.find((d) => d.id === draft.departureId);
+      if (!dep) {
+        return { ok: false, error: 'Selected scheduled departure could not be found.' };
+      }
+      if (dep.status === 'Cancelled (Demo)' || dep.status === 'Departed (Demo)') {
+        return { ok: false, error: 'This scheduled departure is no longer open for booking.' };
+      }
 
-      const numSuffix = 26108 + prev.bookings.length;
-      const bookingId = `bkg-${Date.now()}`;
-      const reference = `SRN-${numSuffix}`;
-      const tripId = `TRIP-${300 + prev.trips.length}`;
+      const { availableSeats } = getDepartureSeatStats(dep, state.bookings);
+      const seatsRequested = Math.max(1, Math.round(draft.seats || 1));
 
-      // Reserve an available unit in the requested category so customer bookings adjust fleet availability live
-      const availableUnit = prev.fleetUnits.find(
-        (u) => u.categoryId === mergedDraft.vehicleCategoryId && u.availability === 'Available'
-      );
+      if (seatsRequested > availableSeats) {
+        return {
+          ok: false,
+          error:
+            availableSeats === 0
+              ? 'No seats remain on this departure.'
+              : `Only ${availableSeats} seat(s) remain available on ${dep.code}.`,
+        };
+      }
+
+      const bookingId = `bkg-sh-${Date.now()}`;
+      const reference = `SRN-S${26110 + state.bookings.length}`;
+      const totalFare = seatsRequested * dep.farePerSeat;
+      const remainingAfter = availableSeats - seatsRequested;
 
       const newBooking: BookingRecord = {
         id: bookingId,
         reference,
+        bookingType: 'shared-seat',
         createdAt: new Date().toISOString(),
         isLiveDemoSubmission: true,
-        customerName: mergedDraft.customerName.trim() || 'Guest Traveller (Demo)',
-        customerPhone: mergedDraft.customerPhone.trim() || '+91 90000 00000',
-        customerEmail: mergedDraft.customerEmail.trim() || undefined,
-        specialInstructions: mergedDraft.specialInstructions.trim() || undefined,
-        pickup: mergedDraft.pickup.trim() || 'Hyderabad',
-        destination: mergedDraft.destination.trim() || 'Tirupati',
-        journeyType: mergedDraft.journeyType,
-        travelDate: mergedDraft.travelDate || getTodayIsoDate(1),
-        pickupTime: mergedDraft.pickupTime || '06:00',
-        passengers: Math.max(1, mergedDraft.passengers || 1),
-        vehicleCategoryId: mergedDraft.vehicleCategoryId,
-        packageId: mergedDraft.packageId,
-        distanceKm: calc.distanceKm,
-        ratePerKm: mergedDraft.useIllustrativeQuote ? calc.ratePerKm : categoryRate,
-        estimatedFare: effectiveTotal,
-        isIllustrativeExampleQuote: calc.isIllustrativeExampleQuote,
-        advanceAmount: advance,
-        remainingEstimate: Math.max(0, effectiveTotal - advance),
-        bookingStatus: availableUnit ? 'Confirmed (Demo)' : 'Pending Confirmation',
+        customerName: draft.customerName.trim() || 'Shared Seat Guest (Demo)',
+        customerPhone: draft.customerPhone.trim() || '+91 90000 00000',
+        customerEmail: draft.customerEmail.trim() || undefined,
+        specialInstructions: draft.specialInstructions.trim() || undefined,
+        pickup: dep.origin,
+        destination: dep.destination,
+        travelDate: dep.departureDate,
+        pickupTime: dep.departureTime,
+        passengers: seatsRequested,
+        departureId: dep.id,
+        reservedSeats: seatsRequested,
+        farePerSeat: dep.farePerSeat,
+        vehicleCategoryId: dep.vehicleCategoryId,
+        packageId: dep.packageId,
+        bookingValue: totalFare,
+        advanceAmount: totalFare,
+        amountCollectedDemo: totalFare,
+        bookingStatus: 'Seat Reserved (Demo)',
         paymentStatus: 'Advance Simulated',
-        assignedFleetUnitId: availableUnit ? availableUnit.id : null,
+        assignedFleetUnitId: null, // NEVER reserve a whole vehicle for shared seats
         assignedDriverId: null,
-        tripId,
+        tripId: null,
       };
 
-      createdBooking = newBooking;
+      setState((prev) => {
+        const nextDepartures = prev.departures.map((d) => {
+          if (d.id !== dep.id) return d;
+          return {
+            ...d,
+            status:
+              remainingAfter === 0
+                ? ('Full (Demo)' as const)
+                : remainingAfter <= 6
+                ? ('Filling Fast (Demo)' as const)
+                : d.status,
+          };
+        });
 
-      const newTrip: TripRecord = {
-        id: tripId,
-        bookingId,
-        bookingReference: reference,
-        customerName: newBooking.customerName,
-        customerPhone: newBooking.customerPhone,
-        routeLabel: `${newBooking.pickup} → ${newBooking.destination}`,
-        pickup: newBooking.pickup,
-        destination: newBooking.destination,
-        travelDate: newBooking.travelDate,
-        pickupTime: newBooking.pickupTime,
-        passengers: newBooking.passengers,
-        vehicleCategoryId: newBooking.vehicleCategoryId,
-        fleetUnitId: availableUnit ? availableUnit.id : null,
-        driverId: null,
-        status: 'Upcoming',
-        tripSheetGenerated: false,
-      };
-
-      const nextFleetUnits = availableUnit
-        ? prev.fleetUnits.map((u) =>
-            u.id === availableUnit.id
-              ? {
-                  ...u,
-                  availability: 'On Trip' as FleetAvailabilityStatus,
-                  assignedTripId: tripId,
-                }
-              : u
-          )
-        : prev.fleetUnits;
-
-      const newActivities: ActivityEvent[] = [
-        {
-          id: `act-${Date.now()}-1`,
+        const act: ActivityEvent = {
+          id: `act-${Date.now()}`,
           timestamp: new Date().toISOString(),
-          title: `New Customer Demo Booking — ${reference}`,
-          detail: `${newBooking.customerName} booked ${newBooking.pickup} → ${newBooking.destination} (${
-            availableUnit ? `${availableUnit.unitCode} reserved` : 'awaiting unit allocation'
-          }).`,
+          title: `Shared Seat Reservation — ${reference}`,
+          detail: `${newBooking.customerName} reserved ${seatsRequested} seat(s) on ${dep.code} (${dep.origin} → ${dep.destination}). ${remainingAfter} seat(s) left.`,
           type: 'booking',
-        },
-        {
-          id: `act-${Date.now()}-2`,
-          timestamp: new Date().toISOString(),
-          title: `Demo Advance Simulated — ${reference}`,
-          detail: `₹${advance.toLocaleString('en-IN')} simulated UPI advance logged.`,
-          type: 'payment',
-        },
-      ];
+        };
+
+        return {
+          ...prev,
+          bookings: [newBooking, ...prev.bookings],
+          departures: nextDepartures,
+          activities: [act, ...prev.activities].slice(0, 40),
+          latestCompletedBookingId: bookingId,
+          sharedSeatDraft: draft,
+        };
+      });
+
+      return { ok: true, booking: newBooking };
+    },
+    [state]
+  );
+
+  // ------------------ DEPARTURE ADMIN ACTIONS ------------------
+  const addDeparture = useCallback(
+    (input: Omit<ScheduledDeparture, 'id' | 'isIllustrativeDemo'>): ScheduledDeparture => {
+      const created: ScheduledDeparture = {
+        ...input,
+        id: `dep-${Date.now()}`,
+        isIllustrativeDemo: true,
+      };
+      setState((prev) => ({
+        ...prev,
+        departures: [created, ...prev.departures],
+        activities: [
+          {
+            id: `act-${Date.now()}`,
+            timestamp: new Date().toISOString(),
+            title: `Scheduled Departure Added — ${created.code}`,
+            detail: `${created.origin} → ${created.destination} on ${created.departureDate} (₹${created.farePerSeat}/seat).`,
+            type: 'departure' as const,
+          },
+          ...prev.activities,
+        ].slice(0, 40),
+      }));
+      return created;
+    },
+    []
+  );
+
+  const updateDeparture = useCallback(
+    (
+      departureId: string,
+      patch: Partial<Omit<ScheduledDeparture, 'id' | 'isIllustrativeDemo'>>
+    ) => {
+      setState((prev) => ({
+        ...prev,
+        departures: prev.departures.map((d) => (d.id === departureId ? { ...d, ...patch } : d)),
+      }));
+    },
+    []
+  );
+
+  const cancelDeparture = useCallback((departureId: string) => {
+    setState((prev) => {
+      const target = prev.departures.find((d) => d.id === departureId);
+      if (!target) return prev;
+
+      const affectedCount = prev.bookings.filter(
+        (b) => b.departureId === departureId && b.bookingStatus !== 'Cancelled (Demo)'
+      ).length;
 
       return {
         ...prev,
-        bookings: [newBooking, ...prev.bookings],
-        trips: [newTrip, ...prev.trips],
-        fleetUnits: nextFleetUnits,
-        activities: [...newActivities, ...prev.activities].slice(0, 30),
-        latestCompletedBookingId: bookingId,
-        bookingDraft: mergedDraft,
+        departures: prev.departures.map((d) =>
+          d.id === departureId
+            ? {
+                ...d,
+                status: 'Cancelled (Demo)' as const,
+                assignedFleetUnitId: null,
+                assignedDriverId: null,
+              }
+            : d
+        ),
+        bookings: prev.bookings.map((b) =>
+          b.departureId === departureId && b.bookingStatus !== 'Cancelled (Demo)'
+            ? { ...b, bookingStatus: 'Follow-up Required' as BookingStatus }
+            : b
+        ),
+        activities: [
+          {
+            id: `act-${Date.now()}`,
+            timestamp: new Date().toISOString(),
+            title: `Departure Cancelled — ${target.code}`,
+            detail:
+              affectedCount > 0
+                ? `${affectedCount} associated reservation(s) flagged Follow-up Required.`
+                : `Sample departure marked cancelled.`,
+            type: 'departure' as const,
+          },
+          ...prev.activities,
+        ].slice(0, 40),
       };
     });
-
-    return createdBooking;
   }, []);
 
+  const assignDepartureResources = useCallback(
+    (
+      departureId: string,
+      fleetUnitId: string | null,
+      driverId: string | null
+    ): { ok: boolean; error?: string } => {
+      const dep = state.departures.find((d) => d.id === departureId);
+      if (!dep) {
+        return { ok: false, error: 'Departure not found.' };
+      }
+      if (fleetUnitId) {
+        const unit = state.fleetUnits.find((u) => u.id === fleetUnitId);
+        if (!unit) {
+          return { ok: false, error: 'Vehicle unit not found.' };
+        }
+        const check = getFleetUnitConflictsForRange(
+          unit,
+          dep.departureDate,
+          dep.departureDate,
+          state.trips,
+          state.departures.filter((other) => other.id !== departureId)
+        );
+        if (!check.available) {
+          return { ok: false, error: `${unit.unitCode}: ${check.reason}` };
+        }
+      }
+      if (driverId) {
+        const drv = state.drivers.find((d) => d.id === driverId);
+        if (drv?.availability === 'Off Duty') {
+          return { ok: false, error: `${drv.name} is currently Off Duty.` };
+        }
+        const dCheck = getDriverConflictsForRange(
+          driverId,
+          dep.departureDate,
+          dep.departureDate,
+          state.trips,
+          state.departures.filter((other) => other.id !== departureId)
+        );
+        if (!dCheck.available) {
+          return { ok: false, error: `${drv?.name || driverId}: ${dCheck.reason}` };
+        }
+      }
+
+      setState((prev) => ({
+        ...prev,
+        departures: prev.departures.map((d) =>
+          d.id === departureId
+            ? { ...d, assignedFleetUnitId: fleetUnitId, assignedDriverId: driverId }
+            : d
+        ),
+      }));
+      return { ok: true };
+    },
+    [state]
+  );
+
+  // ------------------ PRIVATE HIRE & QUOTE REQUESTS ------------------
+  const submitPrivateQuoteRequest = useCallback(
+    (
+      override?: Partial<PrivateHireDraft>
+    ): { ok: boolean; booking: BookingRecord; quote: QuoteRecord } => {
+      const draft: PrivateHireDraft = { ...state.privateHireDraft, ...(override || {}) };
+      const bookingId = `bkg-pr-${Date.now()}`;
+      const reference = `SRN-P${26110 + state.bookings.length}`;
+      const quoteId = `qt-${Date.now()}`;
+      const quoteRef = `QT-${26110 + state.quotes.length}`;
+
+      const stops = draft.intermediateStops
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      const { items, approvedSampleNote } = createInitialQuoteLineItems({
+        pickup: draft.pickup,
+        destination: draft.destination,
+        journeyType: draft.journeyType,
+        vehicleCategoryId: draft.vehicleCategoryId,
+      });
+
+      const fin = computeQuoteFinancials(items, 0, 0);
+
+      const createdQuote: QuoteRecord = {
+        id: quoteId,
+        quoteRef,
+        bookingId,
+        bookingReference: reference,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        validUntil: getTodayIsoDate(5),
+        customerName: draft.customerName.trim() || 'Private Charter Guest (Demo)',
+        customerPhone: draft.customerPhone.trim() || '+91 90000 00000',
+        customerEmail: draft.customerEmail.trim() || undefined,
+        pickup: draft.pickup.trim() || 'Hyderabad',
+        destination: draft.destination.trim() || 'Tirupati',
+        intermediateStops: stops,
+        journeyType: draft.journeyType,
+        travelDate: draft.travelDate || getTodayIsoDate(2),
+        pickupTime: draft.pickupTime || '06:00',
+        returnDate: draft.journeyType === 'One Way' ? undefined : draft.returnDate || draft.travelDate,
+        passengers: Math.max(1, draft.passengers || 1),
+        luggageBags: Math.max(0, draft.luggageBags || 0),
+        vehicleCategoryId: draft.vehicleCategoryId,
+        specialRequirements: draft.specialRequirements.trim() || undefined,
+        lineItems: items,
+        discount: 0,
+        taxAmount: 0,
+        subtotal: fin.subtotal,
+        grandTotal: fin.grandTotal,
+        isProvisional: fin.isProvisional,
+        status: fin.hasConfirmedPricing ? 'Quote Prepared' : 'New Request',
+        operatorNotes: approvedSampleNote || 'Submitted via Private Vehicle Hire request form.',
+      };
+
+      const createdBooking: BookingRecord = {
+        id: bookingId,
+        reference,
+        bookingType: fin.hasConfirmedPricing ? 'private-hire' : 'custom-quote',
+        createdAt: new Date().toISOString(),
+        isLiveDemoSubmission: true,
+        customerName: createdQuote.customerName,
+        customerPhone: createdQuote.customerPhone,
+        customerEmail: createdQuote.customerEmail,
+        specialInstructions: createdQuote.specialRequirements,
+        pickup: createdQuote.pickup,
+        destination: createdQuote.destination,
+        intermediateStops: stops,
+        journeyType: createdQuote.journeyType,
+        travelDate: createdQuote.travelDate,
+        pickupTime: createdQuote.pickupTime,
+        returnDate: createdQuote.returnDate,
+        passengers: createdQuote.passengers,
+        luggageBags: createdQuote.luggageBags,
+        vehicleCategoryId: createdQuote.vehicleCategoryId,
+        quotationId: quoteId,
+        bookingValue: fin.grandTotal,
+        isProvisionalValue: fin.isProvisional,
+        advanceAmount: 0,
+        amountCollectedDemo: 0,
+        bookingStatus: fin.hasConfirmedPricing ? 'Quote Prepared' : 'Quote Requested',
+        paymentStatus: 'Not Applicable (Enquiry)',
+        assignedFleetUnitId: null, // NEVER assign a physical vehicle until confirmed & dispatched
+        assignedDriverId: null,
+        tripId: null,
+      };
+
+      const act: ActivityEvent = {
+        id: `act-${Date.now()}`,
+        timestamp: new Date().toISOString(),
+        title: `Private Quote Requested — ${quoteRef}`,
+        detail: `${createdBooking.customerName} requested ${createdBooking.pickup} → ${createdBooking.destination} (${createdBooking.journeyType}).`,
+        type: 'quote',
+      };
+
+      setState((prev) => ({
+        ...prev,
+        bookings: [createdBooking, ...prev.bookings],
+        quotes: [createdQuote, ...prev.quotes],
+        activities: [act, ...prev.activities].slice(0, 40),
+        latestCompletedBookingId: bookingId,
+        privateHireDraft: draft,
+      }));
+
+      return { ok: true, booking: createdBooking, quote: createdQuote };
+    },
+    [state]
+  );
+
+  const updateQuote = useCallback(
+    (
+      quoteId: string,
+      patch: Partial<{
+        lineItems: QuoteLineItem[];
+        discount: number;
+        taxAmount: number;
+        taxLabel: string;
+        status: QuoteStatus;
+        operatorNotes: string;
+        validUntil: string;
+      }>
+    ) => {
+      setState((prev) => {
+        const existing = prev.quotes.find((q) => q.id === quoteId);
+        if (!existing) return prev;
+
+        const nextItems = patch.lineItems ?? existing.lineItems;
+        const nextDiscount = patch.discount ?? existing.discount;
+        const nextTax = patch.taxAmount ?? existing.taxAmount;
+        const fin = computeQuoteFinancials(nextItems, nextDiscount, nextTax);
+        const nextStatus = patch.status ?? existing.status;
+
+        const updatedQuote: QuoteRecord = {
+          ...existing,
+          ...patch,
+          lineItems: nextItems,
+          discount: nextDiscount,
+          taxAmount: nextTax,
+          subtotal: fin.subtotal,
+          grandTotal: fin.grandTotal,
+          isProvisional: fin.isProvisional,
+          status: nextStatus,
+          updatedAt: new Date().toISOString(),
+        };
+
+        const mappedBookingStatus: BookingStatus | undefined =
+          nextStatus === 'Quote Prepared' || nextStatus === 'Shared with Customer (Demo)'
+            ? 'Quote Prepared'
+            : nextStatus === 'Accepted (Demo)'
+            ? 'Confirmed (Demo)'
+            : nextStatus === 'Declined' || nextStatus === 'Expired'
+            ? 'Cancelled (Demo)'
+            : undefined;
+
+        const nextBookings = prev.bookings.map((b) =>
+          b.id === existing.bookingId
+            ? {
+                ...b,
+                bookingValue: fin.grandTotal,
+                isProvisionalValue: fin.isProvisional,
+                bookingStatus: mappedBookingStatus ?? b.bookingStatus,
+              }
+            : b
+        );
+
+        const act: ActivityEvent = {
+          id: `act-${Date.now()}`,
+          timestamp: new Date().toISOString(),
+          title: `Quotation Updated — ${existing.quoteRef}`,
+          detail: `Status: ${nextStatus}${
+            fin.grandTotal !== null
+              ? ` • Total: ₹${fin.grandTotal.toLocaleString('en-IN')}${
+                  fin.isProvisional ? ' (Provisional)' : ''
+                }`
+              : ''
+          }`,
+          type: 'quote',
+        };
+
+        return {
+          ...prev,
+          quotes: prev.quotes.map((q) => (q.id === quoteId ? updatedQuote : q)),
+          bookings: nextBookings,
+          activities: [act, ...prev.activities].slice(0, 40),
+        };
+      });
+    },
+    []
+  );
+
+  const acceptQuoteDemo = useCallback(
+    (
+      quoteId: string,
+      simulateAdvance: boolean,
+      snapshotPatch?: Partial<{
+        lineItems: QuoteLineItem[];
+        discount: number;
+        taxAmount: number;
+        taxLabel: string;
+        operatorNotes: string;
+        validUntil: string;
+      }>
+    ): { ok: boolean; booking?: BookingRecord; error?: string } => {
+      const existingQuote = state.quotes.find((q) => q.id === quoteId);
+      if (!existingQuote) {
+        return { ok: false, error: 'Quotation not found.' };
+      }
+
+      const nextItems = snapshotPatch?.lineItems ?? existingQuote.lineItems;
+      const nextDiscount = snapshotPatch?.discount ?? existingQuote.discount;
+      const nextTax = snapshotPatch?.taxAmount ?? existingQuote.taxAmount;
+      const fin = computeQuoteFinancials(nextItems, nextDiscount, nextTax);
+
+      const quote: QuoteRecord = snapshotPatch
+        ? {
+            ...existingQuote,
+            ...snapshotPatch,
+            lineItems: nextItems,
+            discount: nextDiscount,
+            taxAmount: nextTax,
+            subtotal: fin.subtotal,
+            grandTotal: fin.grandTotal,
+            isProvisional: fin.isProvisional,
+            updatedAt: new Date().toISOString(),
+          }
+        : existingQuote;
+
+      if (quote.grandTotal === null) {
+        return {
+          ok: false,
+          error: 'Cannot accept a quotation until at least one numeric charge is configured.',
+        };
+      }
+
+      const booking = state.bookings.find((b) => b.id === quote.bookingId);
+      if (!booking) {
+        return { ok: false, error: 'Associated booking not found.' };
+      }
+
+      const advance = simulateAdvance
+        ? Math.min(BUSINESS_CONFIG.booking.defaultAdvanceAmount, quote.grandTotal)
+        : 0;
+
+      const existingTrip = booking.tripId
+        ? state.trips.find((t) => t.id === booking.tripId)
+        : undefined;
+      const tripId = existingTrip?.id || `TRIP-${300 + state.trips.length}`;
+
+      const updatedBooking: BookingRecord = {
+        ...booking,
+        bookingValue: quote.grandTotal,
+        isProvisionalValue: quote.isProvisional,
+        advanceAmount: advance,
+        amountCollectedDemo: advance,
+        bookingStatus: 'Confirmed (Demo)',
+        paymentStatus: simulateAdvance ? 'Advance Simulated' : 'Pending Advance',
+        tripId,
+      };
+
+      setState((prev) => {
+        const nextTrips = prev.trips.some((t) => t.id === tripId)
+          ? prev.trips
+          : [
+              {
+                id: tripId,
+                bookingId: booking.id,
+                bookingReference: booking.reference,
+                bookingType: (booking.bookingType === 'shared-seat'
+                  ? 'private-hire'
+                  : booking.bookingType) as Exclude<BookingRecord['bookingType'], 'shared-seat'>,
+                customerName: booking.customerName,
+                customerPhone: booking.customerPhone,
+                routeLabel: `${booking.pickup} → ${booking.destination}`,
+                pickup: booking.pickup,
+                destination: booking.destination,
+                intermediateStops: booking.intermediateStops,
+                startDate: booking.travelDate,
+                endDate: booking.returnDate || booking.travelDate,
+                pickupTime: booking.pickupTime,
+                passengers: booking.passengers,
+                vehicleCategoryId: booking.vehicleCategoryId || 'innova-crysta',
+                fleetUnitId: null,
+                driverId: null,
+                status: 'Upcoming' as TripStatus,
+                tripSheetGenerated: false,
+              },
+              ...prev.trips,
+            ];
+
+        return {
+          ...prev,
+          quotes: prev.quotes.map((q) =>
+            q.id === quoteId
+              ? { ...quote, status: 'Accepted (Demo)' as QuoteStatus, updatedAt: new Date().toISOString() }
+              : q
+          ),
+          bookings: prev.bookings.map((b) => (b.id === booking.id ? updatedBooking : b)),
+          trips: nextTrips,
+          latestCompletedBookingId: booking.id,
+          activities: [
+            {
+              id: `act-${Date.now()}`,
+              timestamp: new Date().toISOString(),
+              title: `Quotation Accepted — ${quote.quoteRef}`,
+              detail: `${booking.customerName} accepted quote (${
+                simulateAdvance ? `₹${advance.toLocaleString('en-IN')} demo advance` : 'advance pending'
+              }). Queued for dispatch.`,
+              type: 'quote' as const,
+            },
+            ...prev.activities,
+          ].slice(0, 40),
+        };
+      });
+
+      return { ok: true, booking: updatedBooking };
+    },
+    [state]
+  );
+
+  // ------------------ PACKAGE BOOKING / ENQUIRY ------------------
+  const submitPackageRequest = useCallback(
+    (
+      override?: Partial<PackageDraft>
+    ): { ok: boolean; booking?: BookingRecord; quote?: QuoteRecord; error?: string } => {
+      const draft: PackageDraft = { ...state.packageDraft, ...(override || {}) };
+      const pkgConfig = BUSINESS_CONFIG.pricing.packages[draft.packageId];
+
+      if (draft.bookingMode === 'shared-departure' && draft.departureId) {
+        const dep = state.departures.find((d) => d.id === draft.departureId);
+        if (!dep) {
+          return { ok: false, error: 'Selected package departure was not found.' };
+        }
+        const { availableSeats } = getDepartureSeatStats(dep, state.bookings);
+        const seatsRequested = Math.max(1, Math.round(draft.seats || 1));
+        if (seatsRequested > availableSeats) {
+          return {
+            ok: false,
+            error: `Only ${availableSeats} seat(s) remain on departure ${dep.code}.`,
+          };
+        }
+
+        const bookingId = `bkg-pk-${Date.now()}`;
+        const reference = `SRN-K${26110 + state.bookings.length}`;
+        const totalFare = seatsRequested * dep.farePerSeat;
+        const remainingAfter = availableSeats - seatsRequested;
+
+        const newBooking: BookingRecord = {
+          id: bookingId,
+          reference,
+          bookingType: 'package',
+          createdAt: new Date().toISOString(),
+          isLiveDemoSubmission: true,
+          customerName: draft.customerName.trim() || 'Package Guest (Demo)',
+          customerPhone: draft.customerPhone.trim() || '+91 90000 00000',
+          customerEmail: draft.customerEmail.trim() || undefined,
+          specialInstructions: draft.specialInstructions.trim() || undefined,
+          pickup: dep.origin,
+          destination: dep.destination,
+          travelDate: dep.departureDate,
+          pickupTime: dep.departureTime,
+          passengers: seatsRequested,
+          departureId: dep.id,
+          reservedSeats: seatsRequested,
+          farePerSeat: dep.farePerSeat,
+          vehicleCategoryId: dep.vehicleCategoryId,
+          packageId: draft.packageId,
+          packageDestination: draft.destination,
+          packageBookingMode: 'shared-departure',
+          packagePricingBasis: pkgConfig.pricingBasis,
+          bookingValue: totalFare,
+          advanceAmount: totalFare,
+          amountCollectedDemo: totalFare,
+          bookingStatus: 'Seat Reserved (Demo)',
+          paymentStatus: 'Advance Simulated',
+          assignedFleetUnitId: null,
+          assignedDriverId: null,
+          tripId: null,
+        };
+
+        setState((prev) => ({
+          ...prev,
+          bookings: [newBooking, ...prev.bookings],
+          departures: prev.departures.map((d) =>
+            d.id === dep.id
+              ? {
+                  ...d,
+                  status:
+                    remainingAfter === 0
+                      ? ('Full (Demo)' as const)
+                      : remainingAfter <= 6
+                      ? ('Filling Fast (Demo)' as const)
+                      : d.status,
+                }
+              : d
+          ),
+          latestCompletedBookingId: bookingId,
+          packageDraft: draft,
+          activities: [
+            {
+              id: `act-${Date.now()}`,
+              timestamp: new Date().toISOString(),
+              title: `Package Shared Seat Reserved — ${reference}`,
+              detail: `${draft.destination} package • ${seatsRequested} seat(s) on ${dep.code}.`,
+              type: 'booking' as const,
+            },
+            ...prev.activities,
+          ].slice(0, 40),
+        }));
+
+        return { ok: true, booking: newBooking };
+      }
+
+      const bookingId = `bkg-pk-${Date.now()}`;
+      const reference = `SRN-K${26110 + state.bookings.length}`;
+      const quoteId = `qt-pk-${Date.now()}`;
+      const quoteRef = `QT-K${26110 + state.quotes.length}`;
+
+      const { items } = createInitialQuoteLineItems({
+        pickup: draft.pickup,
+        destination: draft.destination,
+        journeyType: 'Multi-Day Journey',
+        vehicleCategoryId: draft.vehicleCategoryId,
+      });
+      const sanitizedItems = items.map((it) => ({
+        ...it,
+        amount: null,
+        inclusionState:
+          it.inclusionState === 'Separately Charged' ? ('To Be Confirmed' as const) : it.inclusionState,
+      }));
+
+      const newQuote: QuoteRecord = {
+        id: quoteId,
+        quoteRef,
+        bookingId,
+        bookingReference: reference,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        validUntil: getTodayIsoDate(5),
+        customerName: draft.customerName.trim() || 'Package Enquiry Guest (Demo)',
+        customerPhone: draft.customerPhone.trim() || '+91 90000 00000',
+        customerEmail: draft.customerEmail.trim() || undefined,
+        pickup: draft.pickup.trim() || 'Hyderabad',
+        destination: draft.destination,
+        intermediateStops: [],
+        journeyType: 'Multi-Day Journey',
+        travelDate: draft.travelDate || getTodayIsoDate(3),
+        pickupTime: draft.pickupTime || '06:00',
+        returnDate: draft.returnDate || draft.travelDate || getTodayIsoDate(5),
+        passengers: Math.max(1, draft.passengers || 1),
+        luggageBags: Math.max(0, draft.luggageBags || 0),
+        vehicleCategoryId: draft.vehicleCategoryId,
+        packageId: draft.packageId,
+        packageDestination: draft.destination,
+        specialRequirements: draft.specialInstructions.trim() || undefined,
+        lineItems: sanitizedItems,
+        discount: 0,
+        taxAmount: 0,
+        subtotal: 0,
+        grandTotal: null,
+        isProvisional: true,
+        status: 'New Request',
+        operatorNotes: `Package enquiry (${draft.bookingMode}) — Starting reference ${BUSINESS_CONFIG.booking.currencySymbol}${pkgConfig.configuredAmount.toLocaleString(
+          'en-IN'
+        )} (${pkgConfig.pricingBasis}).`,
+      };
+
+      const newBooking: BookingRecord = {
+        id: bookingId,
+        reference,
+        bookingType: 'package',
+        createdAt: new Date().toISOString(),
+        isLiveDemoSubmission: true,
+        customerName: newQuote.customerName,
+        customerPhone: newQuote.customerPhone,
+        customerEmail: newQuote.customerEmail,
+        specialInstructions: newQuote.specialRequirements,
+        pickup: newQuote.pickup,
+        destination: draft.destination,
+        journeyType: 'Multi-Day Journey',
+        travelDate: newQuote.travelDate,
+        pickupTime: newQuote.pickupTime,
+        returnDate: newQuote.returnDate,
+        passengers: newQuote.passengers,
+        luggageBags: newQuote.luggageBags,
+        vehicleCategoryId: draft.vehicleCategoryId,
+        packageId: draft.packageId,
+        packageDestination: draft.destination,
+        packageBookingMode: draft.bookingMode,
+        packagePricingBasis: pkgConfig.pricingBasis,
+        quotationId: quoteId,
+        bookingValue: null,
+        isProvisionalValue: true,
+        advanceAmount: 0,
+        amountCollectedDemo: 0,
+        bookingStatus: 'Quote Requested',
+        paymentStatus: 'Not Applicable (Enquiry)',
+        assignedFleetUnitId: null,
+        assignedDriverId: null,
+        tripId: null,
+      };
+
+      setState((prev) => ({
+        ...prev,
+        bookings: [newBooking, ...prev.bookings],
+        quotes: [newQuote, ...prev.quotes],
+        latestCompletedBookingId: bookingId,
+        packageDraft: draft,
+        activities: [
+          {
+            id: `act-${Date.now()}`,
+            timestamp: new Date().toISOString(),
+            title: `Package Enquiry Submitted — ${reference}`,
+            detail: `${draft.destination} (${
+              draft.bookingMode === 'private-hire' ? 'Private Vehicle' : 'Availability Enquiry'
+            }) • ${newBooking.passengers} guests.`,
+            type: 'quote' as const,
+          },
+          ...prev.activities,
+        ].slice(0, 40),
+      }));
+
+      return { ok: true, booking: newBooking, quote: newQuote };
+    },
+    [state]
+  );
+
+  // ------------------ BOOKING STATUS & DETAILS ------------------
   const updateBookingStatus = useCallback((bookingId: string, status: BookingStatus) => {
     setState((prev) => {
       const target = prev.bookings.find((b) => b.id === bookingId);
       if (!target) return prev;
 
-      const shouldReleaseResources =
-        status === 'Cancelled (Demo)' || status === 'Completed (Demo)';
+      const isSharedReservation =
+        Boolean(target.departureId) &&
+        (target.bookingType === 'shared-seat' || target.packageBookingMode === 'shared-departure');
 
-      const nextTripStatus: TripStatus | undefined =
-        status === 'Cancelled (Demo)'
-          ? 'Cancelled (Demo)'
-          : status === 'Completed (Demo)'
-          ? 'Completed'
-          : status === 'Assigned'
-          ? 'Ongoing'
-          : status === 'Confirmed (Demo)' || status === 'Pending Confirmation'
-          ? 'Upcoming'
-          : undefined;
+      const shouldReleaseTripResources =
+        !isSharedReservation &&
+        (status === 'Cancelled (Demo)' || status === 'Completed (Demo)');
 
       const nextBookings = prev.bookings.map((b) => {
         if (b.id !== bookingId) return b;
@@ -345,54 +1168,112 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           bookingStatus: status,
           paymentStatus:
             status === 'Cancelled (Demo)' && b.paymentStatus === 'Advance Simulated'
-              ? 'Refunded (Demo)'
+              ? ('Refunded (Demo)' as const)
               : b.paymentStatus,
-          ...(shouldReleaseResources ? { assignedFleetUnitId: null, assignedDriverId: null } : {}),
+          amountCollectedDemo:
+            status === 'Cancelled (Demo)' && b.paymentStatus === 'Advance Simulated'
+              ? 0
+              : b.amountCollectedDemo,
+          ...(shouldReleaseTripResources
+            ? { assignedFleetUnitId: null, assignedDriverId: null }
+            : {}),
         };
       });
 
-      const nextTrips = prev.trips.map((t) => {
+      // Recompute departure status cleanly when shared seats are cancelled/restored
+      const nextDepartures = isSharedReservation
+        ? prev.departures.map((d) => {
+            if (d.id !== target.departureId) return d;
+            if (d.status === 'Cancelled (Demo)' || d.status === 'Departed (Demo)') return d;
+            const { availableSeats } = getDepartureSeatStats(d, nextBookings);
+            return {
+              ...d,
+              status:
+                availableSeats === 0
+                  ? ('Full (Demo)' as const)
+                  : availableSeats <= 6
+                  ? ('Filling Fast (Demo)' as const)
+                  : ('Scheduled (Demo)' as const),
+            };
+          })
+        : prev.departures;
+
+      // Ensure confirmed private booking creates a TripRecord if missing
+      let nextTrips = prev.trips.map((t) => {
         if (t.bookingId !== bookingId) return t;
+        const mappedStatus: TripStatus =
+          status === 'Cancelled (Demo)'
+            ? 'Cancelled (Demo)'
+            : status === 'Completed (Demo)'
+            ? 'Completed'
+            : status === 'Assigned'
+            ? 'Ongoing'
+            : 'Upcoming';
         return {
           ...t,
-          status: nextTripStatus ?? t.status,
-          ...(shouldReleaseResources ? { fleetUnitId: null, driverId: null } : {}),
+          status: mappedStatus,
+          ...(shouldReleaseTripResources ? { fleetUnitId: null, driverId: null } : {}),
         };
       });
 
-      const nextFleetUnits = shouldReleaseResources
-        ? prev.fleetUnits.map((u) =>
-            u.id === target.assignedFleetUnitId || u.assignedTripId === target.tripId
-              ? { ...u, availability: 'Available' as FleetAvailabilityStatus, assignedTripId: null }
-              : u
-          )
-        : prev.fleetUnits;
-
-      const nextDrivers = shouldReleaseResources
-        ? prev.drivers.map((d) =>
-            d.id === target.assignedDriverId || d.currentTripId === target.tripId
-              ? { ...d, availability: 'Available' as const, currentTripId: null, assignedFleetUnitId: null }
-              : d
-          )
-        : prev.drivers;
+      if (
+        !isSharedReservation &&
+        status === 'Confirmed (Demo)' &&
+        !target.tripId &&
+        !nextTrips.some((t) => t.bookingId === target.id)
+      ) {
+        const newTripId = `TRIP-${300 + nextTrips.length}`;
+        nextTrips = [
+          {
+            id: newTripId,
+            bookingId: target.id,
+            bookingReference: target.reference,
+            bookingType: (target.bookingType === 'shared-seat'
+              ? 'private-hire'
+              : target.bookingType) as Exclude<BookingRecord['bookingType'], 'shared-seat'>,
+            customerName: target.customerName,
+            customerPhone: target.customerPhone,
+            routeLabel: `${target.pickup} → ${target.destination}`,
+            pickup: target.pickup,
+            destination: target.destination,
+            intermediateStops: target.intermediateStops,
+            startDate: target.travelDate,
+            endDate: target.returnDate || target.travelDate,
+            pickupTime: target.pickupTime,
+            passengers: target.passengers,
+            vehicleCategoryId: target.vehicleCategoryId || 'innova-crysta',
+            fleetUnitId: null,
+            driverId: null,
+            status: 'Upcoming',
+            tripSheetGenerated: false,
+          },
+          ...nextTrips,
+        ];
+        nextBookings.forEach((b, idx) => {
+          if (b.id === target.id) {
+            nextBookings[idx] = { ...b, tripId: newTripId };
+          }
+        });
+      }
 
       const act: ActivityEvent = {
         id: `act-${Date.now()}`,
         timestamp: new Date().toISOString(),
         title: `Booking ${target.reference} → ${status}`,
-        detail: shouldReleaseResources
-          ? `Status updated and assigned fleet/driver resources released back to available pool.`
-          : `Booking status updated in demo operations dashboard.`,
+        detail: isSharedReservation
+          ? status === 'Cancelled (Demo)'
+            ? `Released ${target.reservedSeats || 0} shared seat(s) back to departure inventory.`
+            : `Shared-seat reservation updated.`
+          : `Booking status updated in operations dashboard.`,
         type: 'booking',
       };
 
       return {
         ...prev,
         bookings: nextBookings,
+        departures: nextDepartures,
         trips: nextTrips,
-        fleetUnits: nextFleetUnits,
-        drivers: nextDrivers,
-        activities: [act, ...prev.activities].slice(0, 30),
+        activities: [act, ...prev.activities].slice(0, 40),
       };
     });
   }, []);
@@ -400,7 +1281,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const updateBookingDetails = useCallback(
     (bookingId: string, patch: Partial<BookingRecord>) => {
       setState((prev) => {
-        const nextBookings = prev.bookings.map((b) => (b.id === bookingId ? { ...b, ...patch } : b));
+        const nextBookings = prev.bookings.map((b) =>
+          b.id === bookingId ? { ...b, ...patch } : b
+        );
         const updated = nextBookings.find((b) => b.id === bookingId);
         const nextTrips = updated
           ? prev.trips.map((t) =>
@@ -412,158 +1295,110 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                     pickup: updated.pickup,
                     destination: updated.destination,
                     routeLabel: `${updated.pickup} → ${updated.destination}`,
-                    travelDate: updated.travelDate,
+                    startDate: updated.travelDate,
+                    endDate: updated.returnDate || updated.travelDate,
                     pickupTime: updated.pickupTime,
                     passengers: updated.passengers,
-                    vehicleCategoryId: updated.vehicleCategoryId,
+                    vehicleCategoryId: updated.vehicleCategoryId || t.vehicleCategoryId,
                   }
                 : t
             )
           : prev.trips;
 
-        return {
-          ...prev,
-          bookings: nextBookings,
-          trips: nextTrips,
-        };
+        return { ...prev, bookings: nextBookings, trips: nextTrips };
       });
     },
     []
   );
 
+  // ------------------ EXCLUSIVE PRIVATE TRIP DISPATCH ------------------
   const assignTripResources = useCallback(
     (
       tripId: string,
       fleetUnitId: string | null,
       driverId: string | null
     ): { ok: boolean; error?: string } => {
-      let result: { ok: boolean; error?: string } = { ok: true };
+      const trip = state.trips.find((t) => t.id === tripId);
+      if (!trip) {
+        return { ok: false, error: 'Trip record not found.' };
+      }
+
+      if (fleetUnitId) {
+        const unit = state.fleetUnits.find((u) => u.id === fleetUnitId);
+        if (!unit) {
+          return { ok: false, error: 'Fleet unit not found.' };
+        }
+        const check = getFleetUnitConflictsForRange(
+          unit,
+          trip.startDate,
+          trip.endDate,
+          state.trips,
+          state.departures,
+          trip.id
+        );
+        if (!check.available) {
+          return { ok: false, error: `${unit.unitCode}: ${check.reason}` };
+        }
+      }
+
+      if (driverId) {
+        const drv = state.drivers.find((d) => d.id === driverId);
+        if (drv?.availability === 'Off Duty') {
+          return { ok: false, error: `${drv.name} is currently marked Off Duty.` };
+        }
+        const dCheck = getDriverConflictsForRange(
+          driverId,
+          trip.startDate,
+          trip.endDate,
+          state.trips,
+          state.departures,
+          trip.id
+        );
+        if (!dCheck.available) {
+          return { ok: false, error: `${drv?.name || driverId}: ${dCheck.reason}` };
+        }
+      }
+
+      const unitCode = state.fleetUnits.find((u) => u.id === fleetUnitId)?.unitCode || 'Unassigned';
+      const drvName = state.drivers.find((d) => d.id === driverId)?.name || 'Unassigned';
 
       setState((prev) => {
-        const trip = prev.trips.find((t) => t.id === tripId);
-        if (!trip) {
-          result = { ok: false, error: 'Trip record not found.' };
-          return prev;
-        }
-
-        // Conflict guard: prevent assigning a vehicle already active on a conflicting trip
-        if (fleetUnitId) {
-          const conflictingTrip = prev.trips.find(
-            (other) =>
-              other.id !== tripId &&
-              other.fleetUnitId === fleetUnitId &&
-              (other.status === 'Upcoming' || other.status === 'Ongoing')
-          );
-          if (conflictingTrip) {
-            result = {
-              ok: false,
-              error: `Selected vehicle is already assigned to active trip ${conflictingTrip.id} (${conflictingTrip.bookingReference}).`,
-            };
-            return prev;
-          }
-          const unitObj = prev.fleetUnits.find((u) => u.id === fleetUnitId);
-          if (unitObj && unitObj.availability === 'Unavailable') {
-            result = {
-              ok: false,
-              error: `${unitObj.label} is currently marked Unavailable.`,
-            };
-            return prev;
-          }
-        }
-
-        if (driverId) {
-          const conflictingDriverTrip = prev.trips.find(
-            (other) =>
-              other.id !== tripId &&
-              other.driverId === driverId &&
-              (other.status === 'Upcoming' || other.status === 'Ongoing')
-          );
-          if (conflictingDriverTrip) {
-            result = {
-              ok: false,
-              error: `Selected driver is already assigned to active trip ${conflictingDriverTrip.id}.`,
-            };
-            return prev;
-          }
-        }
-
-        const nextFleetUnits = prev.fleetUnits.map((u) => {
-          if (u.assignedTripId === tripId && u.id !== fleetUnitId) {
-            return { ...u, availability: 'Available' as FleetAvailabilityStatus, assignedTripId: null };
-          }
-          if (u.id === fleetUnitId) {
-            return { ...u, availability: 'On Trip' as FleetAvailabilityStatus, assignedTripId: tripId };
-          }
-          return u;
-        });
-
-        const nextDrivers = prev.drivers.map((d) => {
-          if (d.currentTripId === tripId && d.id !== driverId) {
-            return {
-              ...d,
-              availability: 'Available' as const,
-              currentTripId: null,
-              assignedFleetUnitId: null,
-            };
-          }
-          if (d.id === driverId) {
-            return {
-              ...d,
-              availability: 'On Trip' as const,
-              currentTripId: tripId,
-              assignedFleetUnitId: fleetUnitId,
-            };
-          }
-          return d;
-        });
-
-        const isFullyAssigned = Boolean(fleetUnitId || driverId);
+        const isAssigned = Boolean(fleetUnitId || driverId);
         const nextTrips = prev.trips.map((t) =>
-          t.id === tripId
-            ? {
-                ...t,
-                fleetUnitId,
-                driverId,
-                status:
-                  t.status === 'Upcoming' && fleetUnitId && driverId ? ('Ongoing' as TripStatus) : t.status,
-              }
-            : t
+          t.id === tripId ? { ...t, fleetUnitId, driverId } : t
         );
 
-        const nextBookings = prev.bookings.map((b) => {
-          if (b.id !== trip.bookingId) return b;
-          return {
-            ...b,
-            assignedFleetUnitId: fleetUnitId,
-            assignedDriverId: driverId,
-            bookingStatus: isFullyAssigned ? 'Assigned' : b.bookingStatus,
-          };
-        });
-
-        const unitName = nextFleetUnits.find((u) => u.id === fleetUnitId)?.unitCode || 'Unassigned';
-        const driverName = nextDrivers.find((d) => d.id === driverId)?.name || 'Unassigned';
-
-        const act: ActivityEvent = {
-          id: `act-${Date.now()}`,
-          timestamp: new Date().toISOString(),
-          title: `Dispatch Updated — ${trip.bookingReference}`,
-          detail: `Assigned ${unitName} & Driver ${driverName} to ${trip.routeLabel}.`,
-          type: 'dispatch',
-        };
+        const nextBookings = prev.bookings.map((b) =>
+          b.id === trip.bookingId
+            ? {
+                ...b,
+                assignedFleetUnitId: fleetUnitId,
+                assignedDriverId: driverId,
+                bookingStatus: isAssigned ? ('Assigned' as BookingStatus) : b.bookingStatus,
+              }
+            : b
+        );
 
         return {
           ...prev,
-          fleetUnits: nextFleetUnits,
-          drivers: nextDrivers,
           trips: nextTrips,
           bookings: nextBookings,
-          activities: [act, ...prev.activities].slice(0, 30),
+          activities: [
+            {
+              id: `act-${Date.now()}`,
+              timestamp: new Date().toISOString(),
+              title: `Dispatch Updated — ${trip.bookingReference}`,
+              detail: `Assigned ${unitCode} & ${drvName} for ${trip.startDate} to ${trip.endDate}.`,
+              type: 'dispatch' as const,
+            },
+            ...prev.activities,
+          ].slice(0, 40),
         };
       });
 
-      return result;
+      return { ok: true };
     },
-    []
+    [state]
   );
 
   const updateTripStatus = useCallback((tripId: string, status: TripStatus) => {
@@ -591,197 +1426,113 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           ? 'Assigned'
           : 'Confirmed (Demo)';
 
-      const nextBookings = prev.bookings.map((b) => {
-        if (b.id !== trip.bookingId) return b;
-        return {
-          ...b,
-          bookingStatus: mappedBookingStatus,
-          ...(shouldRelease ? { assignedFleetUnitId: null, assignedDriverId: null } : {}),
-        };
-      });
-
-      const nextFleetUnits = shouldRelease
-        ? prev.fleetUnits.map((u) =>
-            u.assignedTripId === tripId
-              ? { ...u, availability: 'Available' as FleetAvailabilityStatus, assignedTripId: null }
-              : u
-          )
-        : prev.fleetUnits;
-
-      const nextDrivers = shouldRelease
-        ? prev.drivers.map((d) =>
-            d.currentTripId === tripId
-              ? { ...d, availability: 'Available' as const, currentTripId: null, assignedFleetUnitId: null }
-              : d
-          )
-        : prev.drivers;
-
-      const act: ActivityEvent = {
-        id: `act-${Date.now()}`,
-        timestamp: new Date().toISOString(),
-        title: `Trip ${trip.id} Marked ${status}`,
-        detail: shouldRelease
-          ? `Assigned vehicle and driver returned to available roster.`
-          : `Trip lifecycle status updated in dispatch view.`,
-        type: 'dispatch',
-      };
+      const nextBookings = prev.bookings.map((b) =>
+        b.id === trip.bookingId
+          ? {
+              ...b,
+              bookingStatus: mappedBookingStatus,
+              ...(shouldRelease ? { assignedFleetUnitId: null, assignedDriverId: null } : {}),
+            }
+          : b
+      );
 
       return {
         ...prev,
         trips: nextTrips,
         bookings: nextBookings,
-        fleetUnits: nextFleetUnits,
-        drivers: nextDrivers,
-        activities: [act, ...prev.activities].slice(0, 30),
+        activities: [
+          {
+            id: `act-${Date.now()}`,
+            timestamp: new Date().toISOString(),
+            title: `Trip ${trip.id} → ${status}`,
+            detail: shouldRelease
+              ? `Vehicle & driver commitment released for dates ${trip.startDate}–${trip.endDate}.`
+              : `Trip status updated.`,
+            type: 'dispatch' as const,
+          },
+          ...prev.activities,
+        ].slice(0, 40),
       };
     });
   }, []);
 
   const markTripSheetGenerated = useCallback((tripId: string) => {
-    setState((prev) => {
-      const trip = prev.trips.find((t) => t.id === tripId);
-      if (!trip) return prev;
-      return {
-        ...prev,
-        trips: prev.trips.map((t) => (t.id === tripId ? { ...t, tripSheetGenerated: true } : t)),
-        activities: [
-          {
-            id: `act-${Date.now()}`,
-            timestamp: new Date().toISOString(),
-            title: `Driver Trip Sheet Generated — ${trip.id}`,
-            detail: `Prepared printable dispatch sheet for ${trip.routeLabel}.`,
-            type: 'document' as const,
-          },
-          ...prev.activities,
-        ].slice(0, 30),
-      };
-    });
-  }, []);
-
-  const updateFleetUnit = useCallback(
-    (
-      unitId: string,
-      patch: Partial<Pick<FleetUnit, 'label' | 'ratePerKm' | 'availability' | 'notes'>>
-    ) => {
-      setState((prev) => {
-        const unit = prev.fleetUnits.find((u) => u.id === unitId);
-        if (!unit) return prev;
-        const nextUnits = prev.fleetUnits.map((u) =>
-          u.id === unitId
-            ? {
-                ...u,
-                ...patch,
-                assignedTripId:
-                  patch.availability && patch.availability !== 'On Trip' ? null : u.assignedTripId,
-              }
-            : u
-        );
-
-        const act: ActivityEvent = {
-          id: `act-${Date.now()}`,
-          timestamp: new Date().toISOString(),
-          title: `Fleet Unit Updated — ${unit.unitCode}`,
-          detail: patch.availability
-            ? `Availability set to ${patch.availability}.`
-            : `Demo fleet specifications updated.`,
-          type: 'fleet',
-        };
-
-        return {
-          ...prev,
-          fleetUnits: nextUnits,
-          activities: [act, ...prev.activities].slice(0, 30),
-        };
-      });
-    },
-    []
-  );
-
-  const updateCategoryRate = useCallback((categoryId: VehicleCategoryId, newRatePerKm: number) => {
-    const cleanRate = Math.max(10, Math.min(200, Math.round(newRatePerKm)));
     setState((prev) => ({
       ...prev,
-      categoryRateOverrides: {
-        ...prev.categoryRateOverrides,
-        [categoryId]: cleanRate,
-      },
-      fleetUnits: prev.fleetUnits.map((u) =>
-        u.categoryId === categoryId ? { ...u, ratePerKm: cleanRate } : u
-      ),
+      trips: prev.trips.map((t) => (t.id === tripId ? { ...t, tripSheetGenerated: true } : t)),
       activities: [
         {
           id: `act-${Date.now()}`,
           timestamp: new Date().toISOString(),
-          title: `Category Rate Updated — ${categoryId}`,
-          detail: `Configured demo rate changed to ₹${cleanRate}/km across customer & admin views.`,
-          type: 'fleet' as const,
+          title: `Driver Trip Sheet Prepared — ${tripId}`,
+          detail: `Printable dispatch sheet generated in browser.`,
+          type: 'document' as const,
         },
         ...prev.activities,
-      ].slice(0, 30),
+      ].slice(0, 40),
     }));
   }, []);
 
-  const addSampleFleetUnit = useCallback(
-    (categoryId: VehicleCategoryId, label: string, notes?: string): FleetUnit => {
-      let createdUnit!: FleetUnit;
-      setState((prev) => {
-        const countInCategory = prev.fleetUnits.filter((u) => u.categoryId === categoryId).length + 1;
-        const prefix = categoryId === 'innova-crysta' ? 'IC' : 'TR';
-        const unitCode = `${prefix}-DEMO-${String(countInCategory).padStart(2, '0')}`;
-        const seats = BUSINESS_CONFIG.pricing.vehicles[categoryId].seats;
-        const ratePerKm =
-          prev.categoryRateOverrides[categoryId] ??
-          BUSINESS_CONFIG.pricing.vehicles[categoryId].ratePerKm;
-
-        createdUnit = {
-          id: `unit-${Date.now()}`,
-          unitCode,
-          categoryId,
-          label: label.trim() || `${categoryId === 'innova-crysta' ? 'Innova Crysta' : '17-Seater Traveller'} — Unit ${countInCategory}`,
-          seats,
-          ratePerKm,
-          availability: 'Available',
-          assignedTripId: null,
-          notes: notes?.trim() || 'Sample local fleet addition (Demo)',
-        };
-
-        return {
-          ...prev,
-          fleetUnits: [createdUnit, ...prev.fleetUnits],
-          activities: [
-            {
-              id: `act-${Date.now()}`,
-              timestamp: new Date().toISOString(),
-              title: `Sample Fleet Unit Added — ${unitCode}`,
-              detail: `${createdUnit.label} added locally to Available fleet.`,
-              type: 'fleet' as const,
-            },
-            ...prev.activities,
-          ].slice(0, 30),
-        };
-      });
-      return createdUnit;
+  const updateFleetUnit = useCallback(
+    (unitId: string, patch: Partial<Pick<FleetUnit, 'label' | 'status' | 'notes'>>) => {
+      setState((prev) => ({
+        ...prev,
+        fleetUnits: prev.fleetUnits.map((u) => (u.id === unitId ? { ...u, ...patch } : u)),
+        activities: [
+          {
+            id: `act-${Date.now()}`,
+            timestamp: new Date().toISOString(),
+            title: `Fleet Unit Updated`,
+            detail: patch.status ? `Status updated to ${patch.status}.` : `Unit details saved.`,
+            type: 'fleet' as const,
+          },
+          ...prev.activities,
+        ].slice(0, 40),
+      }));
     },
     []
   );
 
-  const updateDriver = useCallback(
-    (
-      driverId: string,
-      patch: Partial<Pick<DriverProfile, 'availability' | 'notes' | 'assignedFleetUnitId'>>
-    ) => {
+  const addSampleFleetUnit = useCallback(
+    (categoryId: VehicleCategoryId, label: string, notes?: string): FleetUnit => {
+      const count = state.fleetUnits.filter((u) => u.categoryId === categoryId).length + 1;
+      const prefix = categoryId === 'innova-crysta' ? 'IC' : 'TR';
+      const unitCode = `${prefix}-DEMO-${String(count).padStart(2, '0')}`;
+      const created: FleetUnit = {
+        id: `unit-${Date.now()}`,
+        unitCode,
+        categoryId,
+        label:
+          label.trim() ||
+          `${categoryId === 'innova-crysta' ? 'Innova Crysta' : '17-Seater Traveller'} — Unit ${count}`,
+        seats: BUSINESS_CONFIG.pricing.vehicles[categoryId].seats,
+        status: 'Available',
+        notes: notes?.trim() || 'Sample local fleet addition (Demo)',
+      };
       setState((prev) => ({
         ...prev,
-        drivers: prev.drivers.map((d) =>
-          d.id === driverId
-            ? {
-                ...d,
-                ...patch,
-                currentTripId:
-                  patch.availability && patch.availability !== 'On Trip' ? null : d.currentTripId,
-              }
-            : d
-        ),
+        fleetUnits: [created, ...prev.fleetUnits],
+        activities: [
+          {
+            id: `act-${Date.now()}`,
+            timestamp: new Date().toISOString(),
+            title: `Sample Fleet Unit Added — ${unitCode}`,
+            detail: `${created.label} added to operational fleet.`,
+            type: 'fleet' as const,
+          },
+          ...prev.activities,
+        ].slice(0, 40),
+      }));
+      return created;
+    },
+    [state]
+  );
+
+  const updateDriver = useCallback(
+    (driverId: string, patch: Partial<Pick<DriverProfile, 'availability' | 'notes'>>) => {
+      setState((prev) => ({
+        ...prev,
+        drivers: prev.drivers.map((d) => (d.id === driverId ? { ...d, ...patch } : d)),
       }));
     },
     []
@@ -789,49 +1540,57 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const resetDemoData = useCallback(() => {
     try {
-      window.localStorage.removeItem(STORAGE_KEY);
+      window.localStorage.removeItem(STORAGE_KEY_V3);
+      window.localStorage.removeItem(STORAGE_KEY_V2);
+      window.localStorage.removeItem(STORAGE_KEY_V1);
     } catch {
       // Ignore
     }
-    setState({
-      bookings: INITIAL_BOOKINGS,
-      fleetUnits: INITIAL_FLEET_UNITS,
-      drivers: INITIAL_DRIVERS,
-      trips: INITIAL_TRIPS,
-      activities: INITIAL_ACTIVITIES,
-      categoryRateOverrides: DEFAULT_RATE_OVERRIDES,
-      bookingDraft: DEFAULT_DRAFT,
-      latestCompletedBookingId: 'bkg-101',
-      adminEnteredDemo: state.adminEnteredDemo,
-    });
+    setMigratedNotice(null);
+    setState(createFreshSeedState(state.adminEnteredDemo));
   }, [state.adminEnteredDemo]);
 
   return (
     <AppContext.Provider
       value={{
         bookings: state.bookings,
+        departures: state.departures,
+        quotes: state.quotes,
         fleetUnits: state.fleetUnits,
         drivers: state.drivers,
         trips: state.trips,
         activities: state.activities,
-        vehicleCategories,
-        bookingDraft: state.bookingDraft,
+        vehicleCategories: VEHICLE_CATEGORIES,
+        sharedSeatDraft: state.sharedSeatDraft,
+        privateHireDraft: state.privateHireDraft,
+        packageDraft: state.packageDraft,
         latestCompletedBookingId: state.latestCompletedBookingId,
         adminEnteredDemo: state.adminEnteredDemo,
+        migratedNotice,
+        dismissMigratedNotice,
         setAdminEnteredDemo,
-        updateBookingDraft,
-        resetBookingDraft,
-        submitDemoBooking,
+        updateSharedSeatDraft,
+        updatePrivateHireDraft,
+        updatePackageDraft,
+        submitSharedSeatBooking,
+        addDeparture,
+        updateDeparture,
+        cancelDeparture,
+        assignDepartureResources,
+        submitPrivateQuoteRequest,
+        updateQuote,
+        acceptQuoteDemo,
+        submitPackageRequest,
         updateBookingStatus,
         updateBookingDetails,
         assignTripResources,
         updateTripStatus,
         markTripSheetGenerated,
         updateFleetUnit,
-        updateCategoryRate,
         addSampleFleetUnit,
         updateDriver,
-        getCategoryAvailabilityStats,
+        getCategoryUnitCounts,
+        getDepartureAvailability,
         resetDemoData,
       }}
     >
@@ -839,11 +1598,3 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     </AppContext.Provider>
   );
 };
-
-export function useAppState(): AppContextValue {
-  const ctx = useContext(AppContext);
-  if (!ctx) {
-    throw new Error('useAppState must be used inside AppProvider');
-  }
-  return ctx;
-}

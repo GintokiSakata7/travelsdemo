@@ -1,7 +1,14 @@
 import React, { useState } from 'react';
-import { Download, Printer, X, FileCheck2, ShieldAlert } from 'lucide-react';
+import { Download, FileCheck2, Printer, ShieldAlert, X } from 'lucide-react';
 import { BUSINESS_CONFIG } from '../../config/business';
-import type { BookingRecord, DriverProfile, FleetUnit, TripRecord } from '../../types';
+import type {
+  BookingRecord,
+  DriverProfile,
+  FleetUnit,
+  QuoteRecord,
+  ScheduledDeparture,
+  TripRecord,
+} from '../../types';
 import { downloadBookingDocumentPdf, type DocumentKind } from '../../utils/documentGenerator';
 import { formatDisplayDate, formatDisplayTime, formatINR } from '../../utils/formatters';
 import { BrandMark } from './BrandMark';
@@ -12,14 +19,17 @@ interface DocumentPreviewModalProps {
   kind: DocumentKind;
   booking: BookingRecord;
   vehicleName: string;
+  departure?: ScheduledDeparture;
+  quote?: QuoteRecord;
   fleetUnit?: FleetUnit;
   driver?: DriverProfile;
   trip?: TripRecord;
 }
 
 const TITLE_MAP: Record<DocumentKind, string> = {
-  confirmation: 'Booking Confirmation (Demo)',
-  receipt: 'Simulated Advance Payment Receipt',
+  confirmation: 'Booking Summary & Confirmation (Demo)',
+  quote: 'Private Trip Quotation (Demo)',
+  receipt: 'Simulated Payment Receipt',
   itinerary: 'Sample Journey Itinerary',
   'trip-sheet': 'Driver Dispatch Trip Sheet',
 };
@@ -30,6 +40,8 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
   kind,
   booking,
   vehicleName,
+  departure,
+  quote,
   fleetUnit,
   driver,
   trip,
@@ -38,6 +50,9 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
 
   if (!open) return null;
 
+  const isShared =
+    booking.bookingType === 'shared-seat' || booking.packageBookingMode === 'shared-departure';
+
   const handleDownloadPdf = async () => {
     setDownloading(true);
     try {
@@ -45,6 +60,8 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
         kind,
         booking,
         vehicleName,
+        departure,
+        quote,
         fleetUnit,
         driver,
         trip,
@@ -62,13 +79,14 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
       aria-label={TITLE_MAP[kind]}
     >
       <div className="relative flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-[#101C35]/15 bg-white shadow-2xl">
-        {/* Modal toolbar */}
         <div className="no-print flex items-center justify-between gap-3 border-b border-[#101C35]/10 bg-[#FAFAF7] px-4 py-3 sm:px-6">
           <div className="flex items-center gap-2.5 min-w-0">
             <FileCheck2 className="h-5 w-5 shrink-0 text-[#138A64]" />
             <div className="min-w-0">
               <p className="truncate text-sm font-bold text-[#101C35]">{TITLE_MAP[kind]}</p>
-              <p className="text-xs text-[#687386]">Ref: {booking.reference}</p>
+              <p className="text-xs text-[#687386]">
+                {quote && kind === 'quote' ? quote.quoteRef : booking.reference}
+              </p>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -100,10 +118,8 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
           </div>
         </div>
 
-        {/* Scrollable document sheet */}
         <div className="overflow-y-auto p-4 sm:p-8 bg-white">
           <div className="rounded-lg border border-[#101C35]/12 overflow-hidden">
-            {/* Document Banner */}
             <div className="bg-[#101C35] px-5 py-6 text-white sm:px-7">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
@@ -114,26 +130,23 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                 </div>
                 <div className="rounded-lg bg-[#138A64] px-3.5 py-2 text-left sm:text-right">
                   <span className="block text-[10px] font-semibold uppercase tracking-wider text-white/80">
-                    Booking Ref (Demo)
+                    {quote && kind === 'quote' ? 'Quote Ref (Demo)' : 'Booking Ref (Demo)'}
                   </span>
                   <span className="text-base font-bold tracking-wide text-white">
-                    {booking.reference}
+                    {quote && kind === 'quote' ? quote.quoteRef : booking.reference}
                   </span>
                 </div>
               </div>
             </div>
 
-            {/* Demo Alert Strip */}
             <div className="flex items-start gap-2.5 border-b border-[#138A64]/20 bg-[#E9F5EF] px-5 py-3 text-xs text-[#0E6F50] sm:px-7">
               <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" />
               <span>
-                <strong>Client Demo Document:</strong> Generated locally in your browser to
-                demonstrate digital trip coordination. No real transaction or external dispatch has
-                occurred.
+                <strong>Client Demo Document:</strong> Generated locally in your browser. All
+                schedules, quotations, and simulated receipts are for demonstration only.
               </span>
             </div>
 
-            {/* Body */}
             <div className="space-y-6 px-5 py-6 sm:px-7">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 text-sm">
                 <div>
@@ -154,132 +167,166 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                     {booking.pickup} → {booking.destination}
                   </p>
                   <p className="text-[#687386]">
-                    {formatDisplayDate(booking.travelDate)} • {formatDisplayTime(booking.pickupTime)}
+                    {formatDisplayDate(booking.travelDate)} •{' '}
+                    {formatDisplayTime(booking.pickupTime)}
+                    {booking.returnDate && ` — Return ${formatDisplayDate(booking.returnDate)}`}
                   </p>
                   <p className="text-xs text-[#687386]">
-                    {booking.journeyType} • {booking.passengers} Passenger(s)
+                    Model: {booking.bookingType} • Status: {booking.bookingStatus}
                   </p>
                 </div>
               </div>
 
-              <div className="rounded-lg border border-[#101C35]/10 bg-[#FAFAF7] p-4">
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 text-sm">
+              {/* Shared-Seat Summary */}
+              {isShared && (
+                <div className="rounded-lg border border-[#101C35]/10 bg-[#FAFAF7] p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
                   <div>
-                    <span className="text-xs text-[#687386] block">Selected Vehicle</span>
-                    <span className="font-bold text-[#101C35]">{vehicleName}</span>
-                    <span className="block text-xs text-[#687386]">₹{booking.ratePerKm}/km base</span>
-                  </div>
-                  <div>
-                    <span className="text-xs text-[#687386] block">Status</span>
-                    <span className="font-bold text-[#138A64]">{booking.bookingStatus}</span>
-                    <span className="block text-xs text-[#687386]">{booking.paymentStatus}</span>
-                  </div>
-                  <div>
-                    <span className="text-xs text-[#687386] block">Distance Used</span>
+                    <span className="text-xs text-[#687386] block">Departure</span>
                     <span className="font-bold text-[#101C35]">
-                      {booking.distanceKm.toLocaleString('en-IN')} km
+                      {departure?.code || booking.departureId || 'Scheduled (Demo)'}
                     </span>
-                    <span className="block text-xs text-[#687386]">Illustrative estimate</span>
+                    <span className="block text-xs text-[#687386]">{vehicleName}</span>
                   </div>
-                </div>
-              </div>
-
-              {(kind === 'confirmation' || kind === 'receipt') && (
-                <div>
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-[#687386] mb-2.5">
-                    Indicative Fare & Demo Advance Summary
-                  </h4>
-                  <div className="divide-y divide-[#101C35]/10 rounded-lg border border-[#101C35]/10 text-sm">
-                    <div className="flex justify-between px-4 py-2.5">
-                      <span className="text-[#687386]">Estimated Base Fare</span>
-                      <span className="font-semibold text-[#101C35]">
-                        {formatINR(booking.estimatedFare)}
+                  <div>
+                    <span className="text-xs text-[#687386] block">Reserved Seats</span>
+                    <span className="font-bold text-[#138A64]">
+                      {booking.reservedSeats || booking.passengers} Seat(s)
+                    </span>
+                    {booking.farePerSeat && (
+                      <span className="block text-xs text-[#687386]">
+                        {formatINR(booking.farePerSeat)} / seat
                       </span>
-                    </div>
-                    <div className="flex justify-between px-4 py-2.5 bg-[#E9F5EF]/50">
-                      <span className="text-[#0E6F50] font-medium">
-                        Simulated Advance ({booking.paymentStatus})
-                      </span>
-                      <span className="font-bold text-[#0E6F50]">
-                        {formatINR(booking.advanceAmount)}
-                      </span>
-                    </div>
-                    <div className="flex justify-between px-4 py-2.5">
-                      <span className="text-[#687386]">Remaining Estimated Balance</span>
-                      <span className="font-bold text-[#101C35]">
-                        {formatINR(booking.remainingEstimate)}
-                      </span>
-                    </div>
+                    )}
                   </div>
-                  <p className="mt-2 text-xs text-[#687386]">
-                    Note: Tolls, state permits, parking, and driver allowances are excluded from this
-                    indicative estimate and confirmed prior to travel.
-                  </p>
+                  <div>
+                    <span className="text-xs text-[#687386] block">Total Seat Fare</span>
+                    <span className="font-bold text-[#101C35]">
+                      {booking.bookingValue !== null ? formatINR(booking.bookingValue) : '—'}
+                    </span>
+                  </div>
                 </div>
               )}
 
-              {kind === 'itinerary' && (
+              {/* Quotation Breakdown */}
+              {quote && (kind === 'quote' || kind === 'confirmation') && (
                 <div>
                   <h4 className="text-xs font-bold uppercase tracking-wider text-[#687386] mb-2.5">
-                    Sample Coordination Sequence
+                    Itemized Quotation ({quote.quoteRef}) — {quote.status}
                   </h4>
-                  <ol className="space-y-2.5 text-sm">
-                    <li className="rounded-lg border border-[#101C35]/10 p-3">
-                      <span className="font-semibold text-[#101C35]">
-                        1. Pre-Departure Coordination
-                      </span>
-                      <p className="text-xs text-[#687386] mt-0.5">
-                        Vehicle unit and driver contact details prepared digitally before pickup.
-                      </p>
-                    </li>
-                    <li className="rounded-lg border border-[#101C35]/10 p-3">
-                      <span className="font-semibold text-[#101C35]">
-                        2. Pickup in {booking.pickup}
-                      </span>
-                      <p className="text-xs text-[#687386] mt-0.5">
-                        Scheduled reporting on {formatDisplayDate(booking.travelDate)} at{' '}
-                        {formatDisplayTime(booking.pickupTime)}.
-                      </p>
-                    </li>
-                    <li className="rounded-lg border border-[#101C35]/10 p-3">
-                      <span className="font-semibold text-[#101C35]">
-                        3. Highway Corridor to {booking.destination}
-                      </span>
-                      <p className="text-xs text-[#687386] mt-0.5">
-                        {booking.specialInstructions ||
-                          'Custom comfort halts and schedule stops coordinated directly with your travel desk.'}
-                      </p>
-                    </li>
-                  </ol>
-                </div>
-              )}
-
-              {(kind === 'trip-sheet' || fleetUnit || driver) && (
-                <div>
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-[#687386] mb-2.5">
-                    Dispatch Assignment (Demo)
-                  </h4>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 rounded-lg border border-[#101C35]/10 p-4 text-sm">
-                    <div>
-                      <span className="text-xs text-[#687386] block">Assigned Fleet Unit</span>
-                      <span className="font-semibold text-[#101C35]">
-                        {fleetUnit ? `${fleetUnit.label} (${fleetUnit.unitCode})` : 'Pending Unit'}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-xs text-[#687386] block">Assigned Driver</span>
-                      <span className="font-semibold text-[#101C35]">
-                        {driver ? `${driver.name} — ${driver.contactPlaceholder}` : 'Pending Driver'}
-                      </span>
-                    </div>
-                    {trip && (
-                      <div className="sm:col-span-2">
-                        <span className="text-xs text-[#687386] block">Trip ID & Status</span>
-                        <span className="font-semibold text-[#101C35]">
-                          {trip.id} • {trip.status}
+                  <div className="divide-y divide-[#101C35]/10 rounded-lg border border-[#101C35]/10 text-xs sm:text-sm">
+                    {quote.lineItems.map((item) => (
+                      <div key={item.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
+                        <div>
+                          <p className="font-semibold text-[#101C35]">{item.name}</p>
+                          {item.description && (
+                            <p className="text-[11px] text-[#687386]">{item.description}</p>
+                          )}
+                        </div>
+                        <span className="shrink-0 font-bold text-[#101C35]">
+                          {item.inclusionState === 'Separately Charged' && item.amount !== null
+                            ? formatINR(item.amount)
+                            : item.inclusionState}
                         </span>
                       </div>
+                    ))}
+                    {quote.discount > 0 && (
+                      <div className="flex justify-between px-4 py-2.5 text-[#0E6F50]">
+                        <span>Discount</span>
+                        <span className="font-bold">- {formatINR(quote.discount)}</span>
+                      </div>
                     )}
+                    {quote.taxAmount > 0 && (
+                      <div className="flex justify-between px-4 py-2.5">
+                        <span>{quote.taxLabel || 'Applicable Tax'}</span>
+                        <span className="font-bold">{formatINR(quote.taxAmount)}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between px-4 py-3 bg-[#101C35] text-white">
+                      <span className="font-bold">
+                        {quote.isProvisional ? 'Provisional Configured Total' : 'Total Quotation'}
+                      </span>
+                      <span className="font-extrabold">
+                        {quote.grandTotal !== null ? formatINR(quote.grandTotal) : 'Pending Operator Pricing'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Receipt Summary */}
+              {kind === 'receipt' && (
+                <div className="divide-y divide-[#101C35]/10 rounded-lg border border-[#101C35]/10 text-sm">
+                  <div className="flex justify-between px-4 py-2.5">
+                    <span className="text-[#687386]">Booking Value</span>
+                    <span className="font-bold text-[#101C35]">
+                      {booking.bookingValue !== null
+                        ? `${formatINR(booking.bookingValue)}${
+                            booking.isProvisionalValue ? ' (Provisional)' : ''
+                          }`
+                        : 'Awaiting Quote'}
+                    </span>
+                  </div>
+                  <div className="flex justify-between px-4 py-2.5 bg-[#E9F5EF]/50">
+                    <span className="text-[#0E6F50] font-medium">
+                      Simulated Collected ({booking.paymentStatus})
+                    </span>
+                    <span className="font-bold text-[#0E6F50]">
+                      {formatINR(booking.amountCollectedDemo)}
+                    </span>
+                  </div>
+                  {booking.bookingValue !== null && (
+                    <div className="flex justify-between px-4 py-2.5">
+                      <span className="text-[#687386]">Remaining Balance Estimate</span>
+                      <span className="font-bold text-[#101C35]">
+                        {formatINR(Math.max(0, booking.bookingValue - booking.amountCollectedDemo))}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Itinerary View */}
+              {kind === 'itinerary' && (
+                <ol className="space-y-2.5 text-sm">
+                  <li className="rounded-lg border border-[#101C35]/10 p-3">
+                    <span className="font-semibold text-[#101C35]">1. Pickup in {booking.pickup}</span>
+                    <p className="text-xs text-[#687386] mt-0.5">
+                      {formatDisplayDate(booking.travelDate)} at{' '}
+                      {formatDisplayTime(booking.pickupTime)}
+                      {departure ? ` — ${departure.pickupPoint}` : ''}
+                    </p>
+                  </li>
+                  {booking.intermediateStops && booking.intermediateStops.length > 0 && (
+                    <li className="rounded-lg border border-[#101C35]/10 p-3">
+                      <span className="font-semibold text-[#101C35]">2. Planned Stops</span>
+                      <p className="text-xs text-[#687386] mt-0.5">
+                        {booking.intermediateStops.join(', ')}
+                      </p>
+                    </li>
+                  )}
+                  <li className="rounded-lg border border-[#101C35]/10 p-3">
+                    <span className="font-semibold text-[#101C35]">Destination: {booking.destination}</span>
+                    <p className="text-xs text-[#687386] mt-0.5">
+                      {booking.specialInstructions || 'Schedule details finalized with travel coordinator.'}
+                    </p>
+                  </li>
+                </ol>
+              )}
+
+              {/* Vehicle & Driver Dispatch — ONLY displayed when actually assigned */}
+              {(kind === 'trip-sheet' || (!isShared && (fleetUnit || driver))) && (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 rounded-lg border border-[#101C35]/10 p-4 text-sm">
+                  <div>
+                    <span className="text-xs text-[#687386] block">Assigned Fleet Unit</span>
+                    <span className="font-semibold text-[#101C35]">
+                      {fleetUnit ? `${fleetUnit.label} (${fleetUnit.unitCode})` : 'Not Yet Assigned'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-xs text-[#687386] block">Assigned Driver</span>
+                    <span className="font-semibold text-[#101C35]">
+                      {driver ? `${driver.name} — ${driver.contactPlaceholder}` : 'Not Yet Assigned'}
+                    </span>
                   </div>
                 </div>
               )}

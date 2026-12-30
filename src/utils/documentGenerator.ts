@@ -1,35 +1,53 @@
 import { BUSINESS_CONFIG } from '../config/business';
-import type { BookingRecord, DriverProfile, FleetUnit, TripRecord } from '../types';
+import type {
+  BookingRecord,
+  DriverProfile,
+  FleetUnit,
+  QuoteRecord,
+  ScheduledDeparture,
+  TripRecord,
+} from '../types';
 import { formatDisplayDate, formatDisplayTime, formatINR, formatTimestamp } from './formatters';
 
-export type DocumentKind = 'confirmation' | 'receipt' | 'itinerary' | 'trip-sheet';
+export type DocumentKind =
+  | 'confirmation'
+  | 'quote'
+  | 'receipt'
+  | 'itinerary'
+  | 'trip-sheet';
 
 interface DocumentInput {
   kind: DocumentKind;
   booking: BookingRecord;
   vehicleName: string;
+  departure?: ScheduledDeparture;
+  quote?: QuoteRecord;
   fleetUnit?: FleetUnit;
   driver?: DriverProfile;
   trip?: TripRecord;
 }
 
-function getTitleByKind(kind: DocumentKind): string {
+function getTitleByKind(kind: DocumentKind, booking: BookingRecord): string {
   switch (kind) {
-    case 'confirmation':
-      return 'BOOKING CONFIRMATION (DEMO)';
+    case 'quote':
+      return 'PRIVATE TRIP QUOTATION (DEMO)';
     case 'receipt':
-      return 'SIMULATED ADVANCE RECEIPT (DEMO)';
+      return 'SIMULATED PAYMENT RECEIPT (DEMO)';
     case 'itinerary':
       return 'SAMPLE JOURNEY ITINERARY (DEMO)';
     case 'trip-sheet':
       return 'DRIVER DISPATCH TRIP SHEET (DEMO)';
+    case 'confirmation':
+      if (booking.bookingType === 'shared-seat' || booking.packageBookingMode === 'shared-departure') {
+        return 'SHARED-SEAT BOOKING CONFIRMATION (DEMO)';
+      }
+      if (booking.bookingType === 'package') {
+        return 'PACKAGE ENQUIRY / RESERVATION SUMMARY (DEMO)';
+      }
+      return 'PRIVATE TRIP BOOKING CONFIRMATION (DEMO)';
   }
 }
 
-/**
- * Dynamically imports jsPDF only when a user requests a PDF download
- * so the initial bundle stays lean on mobile devices.
- */
 export async function downloadBookingDocumentPdf(input: DocumentInput): Promise<void> {
   const { jsPDF } = await import('jspdf');
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
@@ -40,13 +58,13 @@ export async function downloadBookingDocumentPdf(input: DocumentInput): Promise<
   let y = 44;
 
   // Header Banner
-  doc.setFillColor(16, 28, 53); // #101C35 Deep midnight navy
+  doc.setFillColor(16, 28, 53);
   doc.rect(0, 0, pageWidth, 108, 'F');
 
-  doc.setTextColor(214, 172, 96); // #D6AC60 Warm accent
+  doc.setTextColor(214, 172, 96);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10);
-  doc.text(getTitleByKind(input.kind), margin, 36);
+  doc.text(getTitleByKind(input.kind, input.booking), margin, 36);
 
   doc.setTextColor(255, 255, 255);
   doc.setFontSize(22);
@@ -61,32 +79,38 @@ export async function downloadBookingDocumentPdf(input: DocumentInput): Promise<
     86
   );
 
-  // Reference pill on top-right
-  doc.setFillColor(19, 138, 100); // #138A64 Emerald
-  doc.roundedRect(pageWidth - margin - 135, 32, 135, 42, 6, 6, 'F');
+  doc.setFillColor(19, 138, 100);
+  doc.roundedRect(pageWidth - margin - 140, 32, 140, 42, 6, 6, 'F');
   doc.setTextColor(255, 255, 255);
   doc.setFontSize(8);
-  doc.text('BOOKING REF (DEMO)', pageWidth - margin - 123, 48);
+  doc.text(input.quote && input.kind === 'quote' ? 'QUOTE REF (DEMO)' : 'BOOKING REF (DEMO)', pageWidth - margin - 128, 48);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(12);
-  doc.text(input.booking.reference, pageWidth - margin - 123, 65);
+  doc.text(
+    input.quote && input.kind === 'quote' ? input.quote.quoteRef : input.booking.reference,
+    pageWidth - margin - 128,
+    65
+  );
 
-  y = 138;
+  y = 136;
 
-  // Clear Demo Disclaimer Bar
-  doc.setFillColor(233, 245, 239); // #E9F5EF Soft mint
+  doc.setFillColor(233, 245, 239);
   doc.roundedRect(margin, y, contentWidth, 34, 4, 4, 'F');
   doc.setTextColor(19, 138, 100);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
   doc.text(
-    'FRONTEND DEMONSTRATION DOCUMENT — Simulated booking record for client preview. Not a live tax invoice or confirmed dispatch.',
+    'FRONTEND DEMONSTRATION DOCUMENT — Simulated operational preview. Not a live tax invoice or external dispatch.',
     margin + 12,
     y + 21
   );
   y += 54;
 
   const drawSectionHeading = (label: string) => {
+    if (y > 720) {
+      doc.addPage();
+      y = 48;
+    }
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(10);
     doc.setTextColor(16, 28, 53);
@@ -97,127 +121,179 @@ export async function downloadBookingDocumentPdf(input: DocumentInput): Promise<
   };
 
   const drawRow = (label: string, value: string) => {
+    if (y > 760) {
+      doc.addPage();
+      y = 48;
+    }
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(10);
+    doc.setFontSize(9.5);
     doc.setTextColor(104, 115, 134);
     doc.text(label, margin, y);
 
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(16, 28, 53);
-    const wrapped = doc.splitTextToSize(value || '—', contentWidth - 170);
-    doc.text(wrapped, margin + 170, y);
-    y += Math.max(18, wrapped.length * 14 + 4);
+    const wrapped = doc.splitTextToSize(value || '—', contentWidth - 175);
+    doc.text(wrapped, margin + 175, y);
+    y += Math.max(17, wrapped.length * 13 + 4);
   };
 
-  drawSectionHeading('Journey & Booking Summary');
+  drawSectionHeading('Customer & Journey Summary');
   drawRow('Booking Reference', input.booking.reference);
+  drawRow('Booking Model', input.booking.bookingType.toUpperCase());
   drawRow('Generated At', formatTimestamp(new Date().toISOString()));
   drawRow('Customer Name', input.booking.customerName);
   drawRow('Mobile Number', input.booking.customerPhone);
-  if (input.booking.customerEmail) {
-    drawRow('Email', input.booking.customerEmail);
-  }
+  if (input.booking.customerEmail) drawRow('Email', input.booking.customerEmail);
   drawRow('Route', `${input.booking.pickup} to ${input.booking.destination}`);
-  drawRow('Journey Type', input.booking.journeyType);
+  if (input.booking.intermediateStops && input.booking.intermediateStops.length > 0) {
+    drawRow('Intermediate Stops', input.booking.intermediateStops.join(', '));
+  }
   drawRow(
-    'Scheduled Departure',
-    `${formatDisplayDate(input.booking.travelDate)} at ${formatDisplayTime(input.booking.pickupTime)}`
+    'Travel Schedule',
+    `${formatDisplayDate(input.booking.travelDate)} at ${formatDisplayTime(input.booking.pickupTime)}${
+      input.booking.returnDate ? ` (Return: ${formatDisplayDate(input.booking.returnDate)})` : ''
+    }`
   );
-  drawRow('Passengers', `${input.booking.passengers} Traveler(s)`);
-  drawRow('Selected Category', `${input.vehicleName} (₹${input.booking.ratePerKm}/km)`);
   drawRow('Booking Status', input.booking.bookingStatus);
 
-  y += 8;
+  // Shared-seat specific block
+  if (input.departure || input.booking.reservedSeats) {
+    y += 6;
+    drawSectionHeading('Scheduled Departure & Seat Details');
+    if (input.departure) {
+      drawRow('Departure Code', input.departure.code);
+      drawRow('Boarding Hub', input.departure.pickupPoint);
+      drawRow('Drop Hub', input.departure.dropPoint);
+      drawRow('Coach Category', `${input.vehicleName} (${input.departure.capacity} total seats)`);
+    }
+    drawRow('Reserved Seats', `${input.booking.reservedSeats || input.booking.passengers} Seat(s)`);
+    if (input.booking.farePerSeat) {
+      drawRow('Fare Per Seat', `INR ${input.booking.farePerSeat.toLocaleString('en-IN')}`);
+    }
+    if (input.booking.bookingValue !== null) {
+      drawRow('Total Seat Fare', `INR ${input.booking.bookingValue.toLocaleString('en-IN')}`);
+    }
+  } else {
+    drawRow('Passengers', `${input.booking.passengers} Traveler(s)`);
+    if (input.booking.luggageBags !== undefined) {
+      drawRow('Luggage Estimate', `${input.booking.luggageBags} Bag(s)`);
+    }
+    drawRow('Vehicle Category', input.vehicleName);
+  }
 
-  if (input.kind === 'receipt' || input.kind === 'confirmation') {
-    drawSectionHeading('Indicative Fare & Demo Advance Breakdown');
-    drawRow('Illustrative Distance Used', `${input.booking.distanceKm} km`);
-    drawRow('Configured Base Rate', `INR ${input.booking.ratePerKm}/km`);
+  // Quotation line items block
+  if (input.quote && (input.kind === 'quote' || input.kind === 'confirmation')) {
+    y += 8;
+    drawSectionHeading(`Quotation Line Items (${input.quote.quoteRef})`);
+    drawRow('Quotation Status', input.quote.status);
+    for (const item of input.quote.lineItems) {
+      const valueText =
+        item.inclusionState === 'Separately Charged' && item.amount !== null
+          ? `INR ${item.amount.toLocaleString('en-IN')} (${item.inclusionState})`
+          : item.inclusionState;
+      drawRow(item.name, valueText);
+    }
+    if (input.quote.discount > 0) {
+      drawRow('Discount', `- INR ${input.quote.discount.toLocaleString('en-IN')}`);
+    }
+    if (input.quote.taxAmount > 0) {
+      drawRow(input.quote.taxLabel || 'Applicable Tax', `INR ${input.quote.taxAmount.toLocaleString('en-IN')}`);
+    }
     drawRow(
-      'Estimated Base Fare',
-      `INR ${input.booking.estimatedFare.toLocaleString('en-IN')} ${
-        input.booking.isIllustrativeExampleQuote ? '(Illustrative Quote)' : '(Indicative)'
-      }`
-    );
-    drawRow('Demo Advance Amount', `INR ${input.booking.advanceAmount.toLocaleString('en-IN')}`);
-    drawRow('Payment Simulation Status', input.booking.paymentStatus);
-    drawRow(
-      'Remaining Estimated Balance',
-      `INR ${input.booking.remainingEstimate.toLocaleString('en-IN')} (Excludes tolls, permits & driver allowance)`
+      'Grand Total',
+      input.quote.grandTotal !== null
+        ? `INR ${input.quote.grandTotal.toLocaleString('en-IN')}${
+            input.quote.isProvisional ? ' (Provisional — unconfirmed charges excluded)' : ''
+          }`
+        : 'Pending Operator Pricing'
     );
   }
 
-  if (input.kind === 'itinerary') {
-    drawSectionHeading('Suggested Travel Coordination Milestones (Sample)');
-    drawRow('Step 1 — Pre-Departure', 'Driver & vehicle details verified via WhatsApp coordination desk');
+  // Receipt / financial block
+  if (input.kind === 'receipt') {
+    y += 8;
+    drawSectionHeading('Simulated Payment Summary');
     drawRow(
-      'Step 2 — Pickup Window',
-      `Reporting at ${input.booking.pickup} on ${formatDisplayDate(input.booking.travelDate)} (${formatDisplayTime(
+      'Booking Value',
+      input.booking.bookingValue !== null
+        ? `INR ${input.booking.bookingValue.toLocaleString('en-IN')}${
+            input.booking.isProvisionalValue ? ' (Provisional)' : ''
+          }`
+        : 'Awaiting Quote'
+    );
+    drawRow('Amount Collected (Demo)', `INR ${input.booking.amountCollectedDemo.toLocaleString('en-IN')}`);
+    drawRow('Payment Simulation Status', input.booking.paymentStatus);
+    if (input.booking.bookingValue !== null) {
+      const pending = Math.max(0, input.booking.bookingValue - input.booking.amountCollectedDemo);
+      drawRow('Remaining Estimate', `INR ${pending.toLocaleString('en-IN')}`);
+    }
+  }
+
+  // Itinerary block
+  if (input.kind === 'itinerary') {
+    y += 8;
+    drawSectionHeading('Sample Itinerary Milestones');
+    drawRow(
+      'Departure',
+      `${input.booking.pickup} on ${formatDisplayDate(input.booking.travelDate)} (${formatDisplayTime(
         input.booking.pickupTime
       )})`
     );
-    drawRow(
-      'Step 3 — Destination Corridor',
-      `Road transfer toward ${input.booking.destination} (${input.booking.journeyType})`
-    );
-    drawRow(
-      'Step 4 — Custom Halts',
-      input.booking.specialInstructions || 'Breaks, darshan timings, and return schedule coordinated directly with guest'
-    );
+    if (input.booking.intermediateStops && input.booking.intermediateStops.length > 0) {
+      drawRow('Planned Halts', input.booking.intermediateStops.join(' -> '));
+    }
+    drawRow('Destination', input.booking.destination);
+    if (input.booking.returnDate) {
+      drawRow('Return Date', formatDisplayDate(input.booking.returnDate));
+    }
+    drawRow('Guest Notes', input.booking.specialInstructions || 'Standard coordination');
   }
 
-  if (input.kind === 'trip-sheet' || input.fleetUnit || input.driver) {
-    y += 4;
-    drawSectionHeading('Fleet & Driver Allocation (Demo Dispatch)');
-    drawRow('Trip ID', input.trip?.id || input.booking.tripId || 'Pending Trip ID');
+  // Dispatch block (ONLY show assigned vehicle & driver when actually assigned!)
+  if (
+    input.kind === 'trip-sheet' ||
+    (input.booking.bookingType !== 'shared-seat' &&
+      (input.booking.assignedFleetUnitId || input.booking.assignedDriverId))
+  ) {
+    y += 6;
+    drawSectionHeading('Dispatch & Vehicle Allocation');
+    drawRow('Trip ID', input.trip?.id || input.booking.tripId || 'Not Yet Dispatched');
     drawRow(
       'Assigned Fleet Unit',
-      input.fleetUnit ? `${input.fleetUnit.label} [${input.fleetUnit.unitCode}]` : 'To be assigned by dispatch'
+      input.fleetUnit ? `${input.fleetUnit.label} [${input.fleetUnit.unitCode}]` : 'Not Yet Assigned'
     );
     drawRow(
       'Assigned Driver',
       input.driver
         ? `${input.driver.name} (${input.driver.contactPlaceholder})`
-        : 'Pending driver allocation'
-    );
-    drawRow(
-      'Special Instructions',
-      input.booking.specialInstructions || 'Standard highway comfort protocols apply'
+        : 'Not Yet Assigned'
     );
   }
 
-  // Footer
   const footerY = doc.internal.pageSize.getHeight() - 48;
   doc.setDrawColor(222, 227, 235);
   doc.line(margin, footerY - 14, pageWidth - margin, footerY - 14);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(104, 115, 134);
-  doc.text(
-    `${BUSINESS_CONFIG.brand.name} — ${BUSINESS_CONFIG.contact.officeAddress}`,
-    margin,
-    footerY
-  );
+  doc.text(`${BUSINESS_CONFIG.brand.name} — ${BUSINESS_CONFIG.contact.officeAddress}`, margin, footerY);
   doc.text(
     'Generated locally in browser via Suranna Travels Client Demo by Majin Studios.',
     margin,
     footerY + 13
   );
 
-  doc.save(`${input.booking.reference}-${input.kind}-demo.pdf`);
+  const fileTag = input.quote && input.kind === 'quote' ? input.quote.quoteRef : input.booking.reference;
+  doc.save(`${fileTag}-${input.kind}-demo.pdf`);
 }
 
 export function buildPrintableSummaryText(input: DocumentInput): string {
   return [
-    `${BUSINESS_CONFIG.brand.name} — ${getTitleByKind(input.kind)}`,
-    `Reference: ${input.booking.reference}`,
+    `${BUSINESS_CONFIG.brand.name} — ${getTitleByKind(input.kind, input.booking)}`,
+    `Ref: ${input.booking.reference}`,
     `Guest: ${input.booking.customerName} (${input.booking.customerPhone})`,
-    `Route: ${input.booking.pickup} -> ${input.booking.destination} (${input.booking.journeyType})`,
-    `Date & Time: ${formatDisplayDate(input.booking.travelDate)} at ${formatDisplayTime(input.booking.pickupTime)}`,
-    `Vehicle: ${input.vehicleName} | Passengers: ${input.booking.passengers}`,
-    `Indicative Base Fare: ${formatINR(input.booking.estimatedFare)}`,
-    `Simulated Advance: ${formatINR(input.booking.advanceAmount)} (${input.booking.paymentStatus})`,
-    `Remaining Estimate: ${formatINR(input.booking.remainingEstimate)} (Tolls, parking & driver allowance extra)`,
-    `Note: Simulated frontend demonstration document.`,
+    `Route: ${input.booking.pickup} -> ${input.booking.destination}`,
+    `Date: ${formatDisplayDate(input.booking.travelDate)} at ${formatDisplayTime(input.booking.pickupTime)}`,
+    `Amount Collected (Demo): ${formatINR(input.booking.amountCollectedDemo)} (${input.booking.paymentStatus})`,
   ].join('\n');
 }

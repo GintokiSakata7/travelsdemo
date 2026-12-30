@@ -36,8 +36,8 @@ export const Footer: React.FC = () => {
               Your Next Journey Is Just a Booking Away.
             </h2>
             <p className="mt-3 text-sm sm:text-base text-white/75">
-              Estimate your fare online, select your Innova Crysta or 17-Seater Traveller, or send
-              an instant WhatsApp enquiry to our dispatch desk.
+              Book seats on a scheduled departure, request a tailored private vehicle quote, or
+              explore curated pilgrimage and coastal destination options.
             </p>
           </div>
           <div className="flex flex-col sm:flex-row gap-3 shrink-0">
@@ -98,8 +98,18 @@ export const Footer: React.FC = () => {
                 </Link>
               </li>
               <li>
+                <Link to="/book/seats" className="text-white/75 hover:text-white transition-colors">
+                  Book Shared Seats
+                </Link>
+              </li>
+              <li>
+                <Link to="/book/private" className="text-white/75 hover:text-white transition-colors">
+                  Private Vehicle Quote
+                </Link>
+              </li>
+              <li>
                 <Link to="/book" className="text-white/75 hover:text-white transition-colors">
-                  Fare Calculator & Booking
+                  Booking Options Hub
                 </Link>
               </li>
               <li>

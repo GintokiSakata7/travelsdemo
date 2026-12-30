@@ -16,8 +16,20 @@ const PackagesPage = lazy(() =>
 const PackageDetailPage = lazy(() =>
   import('./pages/Packages/PackageDetailPage').then((m) => ({ default: m.PackageDetailPage }))
 );
-const BookingPage = lazy(() =>
-  import('./pages/Booking/BookingPage').then((m) => ({ default: m.BookingPage }))
+const BookHubPage = lazy(() =>
+  import('./pages/Booking/BookHubPage').then((m) => ({ default: m.BookHubPage }))
+);
+const BookSeatsPage = lazy(() =>
+  import('./pages/Booking/BookSeatsPage').then((m) => ({ default: m.BookSeatsPage }))
+);
+const BookPrivatePage = lazy(() =>
+  import('./pages/Booking/BookPrivatePage').then((m) => ({ default: m.BookPrivatePage }))
+);
+const BookPackagePage = lazy(() =>
+  import('./pages/Booking/BookPackagePage').then((m) => ({ default: m.BookPackagePage }))
+);
+const CustomerQuotePage = lazy(() =>
+  import('./pages/Booking/CustomerQuotePage').then((m) => ({ default: m.CustomerQuotePage }))
 );
 const ConfirmationPage = lazy(() =>
   import('./pages/Confirmation/ConfirmationPage').then((m) => ({ default: m.ConfirmationPage }))
@@ -34,6 +46,12 @@ const AdminOverviewPage = lazy(() =>
 );
 const AdminBookingsPage = lazy(() =>
   import('./pages/Admin/AdminBookingsPage').then((m) => ({ default: m.AdminBookingsPage }))
+);
+const AdminDeparturesPage = lazy(() =>
+  import('./pages/Admin/AdminDeparturesPage').then((m) => ({ default: m.AdminDeparturesPage }))
+);
+const AdminQuotesPage = lazy(() =>
+  import('./pages/Admin/AdminQuotesPage').then((m) => ({ default: m.AdminQuotesPage }))
 );
 const AdminFleetPage = lazy(() =>
   import('./pages/Admin/AdminFleetPage').then((m) => ({ default: m.AdminFleetPage }))
@@ -70,7 +88,11 @@ export function App() {
               <Route path="/fleet/:vehicleId" element={<VehicleDetailPage />} />
               <Route path="/packages" element={<PackagesPage />} />
               <Route path="/packages/:packageId" element={<PackageDetailPage />} />
-              <Route path="/book" element={<BookingPage />} />
+              <Route path="/book" element={<BookHubPage />} />
+              <Route path="/book/seats" element={<BookSeatsPage />} />
+              <Route path="/book/private" element={<BookPrivatePage />} />
+              <Route path="/book/package" element={<BookPackagePage />} />
+              <Route path="/book/quote/:quoteId" element={<CustomerQuotePage />} />
               <Route path="/booking/confirmation" element={<ConfirmationPage />} />
               <Route path="/contact" element={<ContactPage />} />
             </Route>
@@ -79,6 +101,8 @@ export function App() {
             <Route path="/admin" element={<AdminLayout />}>
               <Route index element={<AdminOverviewPage />} />
               <Route path="bookings" element={<AdminBookingsPage />} />
+              <Route path="departures" element={<AdminDeparturesPage />} />
+              <Route path="quotes" element={<AdminQuotesPage />} />
               <Route path="fleet" element={<AdminFleetPage />} />
               <Route path="drivers" element={<AdminDriversPage />} />
               <Route path="trips" element={<AdminTripsPage />} />

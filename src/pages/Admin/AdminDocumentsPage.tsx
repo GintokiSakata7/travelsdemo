@@ -1,535 +1,348 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import React, { useMemo, useState } from 'react';
 import {
-  Check,
-  CheckCheck,
+  CheckCircle2,
+  ExternalLink,
   FileCheck2,
-  FileSpreadsheet,
   FileText,
   MessageCircle,
   Play,
   Receipt,
-  RotateCcw,
-  ShieldAlert,
-  StepForward,
+  Route,
+  Truck,
 } from 'lucide-react';
-import { useAppState } from '../../context/AppContext';
-import type { DocumentKind } from '../../utils/documentGenerator';
-import {
-  formatDisplayDate,
-  formatDisplayTime,
-  formatINR,
-} from '../../utils/formatters';
+import { BUSINESS_CONFIG } from '../../config/business';
+import { useAppState } from '../../hooks/useAppState';
 import { DocumentPreviewModal } from '../../components/common/DocumentPreviewModal';
-
-const AUTOMATION_STEPS = [
-  {
-    id: 1,
-    title: 'Customer completes demo booking',
-    detail: 'Route, date, vehicle selection, and guest contact recorded locally.',
-  },
-  {
-    id: 2,
-    title: 'Booking confirmation is prepared',
-    detail: 'Unique booking reference and confirmation sheet generated in browser.',
-  },
-  {
-    id: 3,
-    title: 'Itinerary document is generated',
-    detail: 'Sample pickup and travel milestone PDF prepared for guest sharing.',
-  },
-  {
-    id: 4,
-    title: 'Advance payment receipt is generated',
-    detail: 'Simulated ₹2,000 advance and remaining balance receipt prepared.',
-  },
-  {
-    id: 5,
-    title: 'Driver assignment is recorded',
-    detail: 'Dispatch links fleet unit & driver profile to trip schedule.',
-  },
-  {
-    id: 6,
-    title: 'Driver trip sheet is generated',
-    detail: 'Printable dispatch slip created with pickup window and guest notes.',
-  },
-  {
-    id: 7,
-    title: 'Customer notification preview appears',
-    detail: 'Simulated WhatsApp summary card displays all attached documents.',
-  },
-];
+import type { DocumentKind } from '../../utils/documentGenerator';
+import { buildWhatsAppUrl, formatDisplayDate, formatDisplayTime, formatINR } from '../../utils/formatters';
 
 export const AdminDocumentsPage: React.FC = () => {
-  const { bookings, vehicleCategories, fleetUnits, drivers, trips } = useAppState();
-  const [selectedBookingId, setSelectedBookingId] = useState<string>(bookings[0]?.id || '');
-  const [docModal, setDocModal] = useState<{ kind: DocumentKind; bookingId: string } | null>(null);
+  const { bookings, departures, quotes, trips, fleetUnits, drivers, vehicleCategories } =
+    useAppState();
 
-  // WhatsApp automation sequence state
-  const [revealedSteps, setRevealedSteps] = useState<number>(3);
-  const [isPlaying, setIsPlaying] = useState<boolean>(false);
-  const [isTyping, setIsTyping] = useState<boolean>(false);
+  const [selectedBookingId, setSelectedBookingId] = useState<string>(bookings[0]?.id || '');
+  const [previewKind, setPreviewKind] = useState<DocumentKind | null>(null);
+  const [waStepIndex, setWaStepIndex] = useState<number>(4);
 
   const selectedBooking = useMemo(
-    () => bookings.find((b) => b.id === selectedBookingId) || bookings[0],
+    () => bookings.find((b) => b.id === selectedBookingId) || bookings[0] || null,
     [bookings, selectedBookingId]
   );
 
-  useEffect(() => {
-    if (!isPlaying) return;
+  const linkedDeparture = useMemo(
+    () => departures.find((d) => d.id === selectedBooking?.departureId),
+    [departures, selectedBooking]
+  );
 
-    const timer = setTimeout(() => {
-      setIsTyping(false);
-      setRevealedSteps((prev) => {
-        const next = Math.min(AUTOMATION_STEPS.length, prev + 1);
-        if (next >= AUTOMATION_STEPS.length) {
-          setIsPlaying(false);
-        }
-        return next;
+  const linkedQuote = useMemo(
+    () => quotes.find((q) => q.id === selectedBooking?.quotationId),
+    [quotes, selectedBooking]
+  );
+
+  const linkedTrip = useMemo(
+    () => trips.find((t) => t.id === selectedBooking?.tripId),
+    [trips, selectedBooking]
+  );
+
+  const linkedUnit = useMemo(
+    () => fleetUnits.find((u) => u.id === selectedBooking?.assignedFleetUnitId),
+    [fleetUnits, selectedBooking]
+  );
+
+  const linkedDriver = useMemo(
+    () => drivers.find((d) => d.id === selectedBooking?.assignedDriverId),
+    [drivers, selectedBooking]
+  );
+
+  const vehicleName = useMemo(() => {
+    if (!selectedBooking) return 'Selected Category';
+    const catId = selectedBooking.vehicleCategoryId || linkedDeparture?.vehicleCategoryId;
+    return vehicleCategories.find((v) => v.id === catId)?.name || 'Category To Be Confirmed';
+  }, [selectedBooking, linkedDeparture, vehicleCategories]);
+
+  const simulationTimeline = useMemo(() => {
+    if (!selectedBooking) return [];
+    const isShared =
+      selectedBooking.bookingType === 'shared-seat' ||
+      selectedBooking.packageBookingMode === 'shared-departure';
+
+    if (isShared) {
+      return [
+        {
+          step: '1. Seat Reservation Recorded',
+          preview: `Hello ${selectedBooking.customerName}, your demo reservation (${selectedBooking.reference}) for ${selectedBooking.reservedSeats || selectedBooking.passengers} seat(s) on ${selectedBooking.pickup} → ${selectedBooking.destination} is recorded.`,
+        },
+        {
+          step: '2. Departure Schedule Attached',
+          preview: `Departure ${linkedDeparture?.code || ''} · ${formatDisplayDate(selectedBooking.travelDate)} at ${formatDisplayTime(selectedBooking.pickupTime)}. Pickup: ${linkedDeparture?.pickupPoint || selectedBooking.pickup}.`,
+        },
+        {
+          step: '3. Sample Receipt Prepared',
+          preview: `Simulated advance status: ${selectedBooking.paymentStatus} (${formatINR(selectedBooking.amountCollectedDemo)}). Attached: Seat Confirmation & Sample Receipt PDF.`,
+        },
+        {
+          step: '4. Departure Coach Notice',
+          preview: linkedDeparture?.assignedFleetUnitId
+            ? `Illustrative coach details for departure ${linkedDeparture.code} are ready in the portal.`
+            : 'Departure coach & reporting details will update once scheduled.',
+        },
+      ];
+    }
+
+    return [
+      {
+        step: '1. Private / Package Enquiry Logged',
+        preview: `Hello ${selectedBooking.customerName}, we have recorded your ${selectedBooking.bookingType} request (${selectedBooking.reference}) for ${selectedBooking.pickup} → ${selectedBooking.destination}.`,
+      },
+      {
+        step: '2. Operator Itemized Quotation',
+        preview: linkedQuote
+          ? `Quotation ${linkedQuote.quoteRef} (${linkedQuote.status}) ${linkedQuote.grandTotal !== null ? `total ${formatINR(linkedQuote.grandTotal)}${linkedQuote.isProvisional ? ' [Provisional]' : ''}` : 'awaiting line-item amounts'}.`
+          : 'Operator is preparing vehicle package and toll/permit inclusions.',
+      },
+      {
+        step: '3. Confirmation & Receipt Preview',
+        preview: `Booking status: ${selectedBooking.bookingStatus} · Advance simulation: ${selectedBooking.paymentStatus}.`,
+      },
+      {
+        step: '4. Driver & Vehicle Trip Sheet',
+        preview:
+          linkedUnit && linkedDriver
+            ? `Dispatched Unit: ${linkedUnit.label} · Driver: ${linkedDriver.name}. Driver Trip Sheet ready.`
+            : 'Vehicle and driver assignment will appear here only after valid exclusive dispatch.',
+      },
+    ];
+  }, [selectedBooking, linkedDeparture, linkedQuote, linkedUnit, linkedDriver]);
+
+  const docCards = useMemo(() => {
+    if (!selectedBooking) return [];
+    const cards: { kind: DocumentKind; title: string; subtitle: string; icon: React.FC<{ className?: string }> }[] = [
+      {
+        kind: 'confirmation',
+        title:
+          selectedBooking.bookingType === 'shared-seat'
+            ? 'Shared-Seat Confirmation PDF'
+            : 'Booking Summary PDF',
+        subtitle: 'Adapts automatically to seat count or private hire details',
+        icon: FileCheck2,
+      },
+      {
+        kind: 'itinerary',
+        title: 'Journey Itinerary Document',
+        subtitle: 'Stops, travel window, pickup notes & disclaimer',
+        icon: Route,
+      },
+      {
+        kind: 'receipt',
+        title: 'Simulated Advance Receipt',
+        subtitle: 'Reflects simulated advance without live transaction claims',
+        icon: Receipt,
+      },
+    ];
+
+    if (linkedQuote) {
+      cards.push({
+        kind: 'quote',
+        title: `Itemized Quotation (${linkedQuote.quoteRef})`,
+        subtitle: 'Includes line items, inclusions/actuals, and provisional mark',
+        icon: FileText,
       });
-    }, 1050);
+    }
 
-    return () => clearTimeout(timer);
-  }, [isPlaying, revealedSteps]);
+    if (selectedBooking.bookingType !== 'shared-seat') {
+      cards.push({
+        kind: 'trip-sheet',
+        title: 'Driver Dispatch Trip Sheet',
+        subtitle:
+          linkedUnit && linkedDriver
+            ? `Ready for ${linkedDriver.name}`
+            : 'Shows Pending Dispatch until admin assigns vehicle & driver',
+        icon: Truck,
+      });
+    }
 
-  const vehicleName =
-    vehicleCategories.find((v) => v.id === selectedBooking?.vehicleCategoryId)?.name ||
-    'Selected Vehicle';
-  const assignedUnit = fleetUnits.find((u) => u.id === selectedBooking?.assignedFleetUnitId);
-  const assignedDriver = drivers.find((d) => d.id === selectedBooking?.assignedDriverId);
-  const pairedTrip = trips.find((t) => t.id === selectedBooking?.tripId);
+    return cards;
+  }, [selectedBooking, linkedQuote, linkedUnit, linkedDriver]);
 
-  const handlePlayFromStart = () => {
-    setRevealedSteps(1);
-    setIsTyping(true);
-    setIsPlaying(true);
-  };
-
-  const handleStepNext = () => {
-    setIsPlaying(false);
-    setIsTyping(false);
-    setRevealedSteps((prev) => (prev >= AUTOMATION_STEPS.length ? 1 : prev + 1));
-  };
-
-  const modalBooking = docModal
-    ? bookings.find((b) => b.id === docModal.bookingId) || selectedBooking
-    : undefined;
+  if (!selectedBooking) {
+    return (
+      <div className="rounded-xl border border-[#101C35]/12 bg-white p-8 text-center text-sm text-[#687386]">
+        No bookings available to generate documents.
+      </div>
+    );
+  }
 
   return (
-    <div className="space-y-8">
-      {/* Header & Record Selector */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="font-editorial text-2xl sm:text-3xl text-[#101C35]">
-            Documents Center & WhatsApp Automation Demo
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E9F5EF] px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#0E6F50]">
+            <FileText className="h-3.5 w-3.5" />
+            Mode-Aware Browser PDF Suite &amp; Simulated WhatsApp Sequence
+          </span>
+          <h1 className="mt-2 font-editorial text-2xl sm:text-3xl text-[#101C35]">
+            Documents &amp; Messaging Preview
           </h1>
-          <p className="text-xs text-[#687386] mt-0.5">
-            Generate browser-side PDFs and preview the simulated WhatsApp guest coordination
-            sequence.
+          <p className="mt-1 text-xs sm:text-sm text-[#687386]">
+            Select any live or demo booking below to preview generated PDFs and step through how
+            automated customer communications behave across shared-seat vs private hire workflows.
           </p>
-        </div>
-
-        <div className="w-full lg:w-80">
-          <label
-            htmlFor="doc-booking-select"
-            className="block text-[11px] font-bold uppercase tracking-wider text-[#687386] mb-1"
-          >
-            Select Booking Record
-          </label>
-          <select
-            id="doc-booking-select"
-            value={selectedBooking?.id || ''}
-            onChange={(e) => setSelectedBookingId(e.target.value)}
-            className="h-11 w-full rounded-xl border border-[#101C35]/15 bg-white px-3 text-xs font-bold text-[#101C35]"
-          >
-            {bookings.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.reference} — {b.customerName} ({b.pickup} → {b.destination})
-              </option>
-            ))}
-          </select>
         </div>
       </div>
 
-      {/* Browser-Generated Document Center */}
-      {selectedBooking && (
-        <section className="rounded-2xl border border-[#101C35]/12 bg-white p-5 sm:p-6 shadow-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#101C35]/10 pb-4">
-            <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-[#138A64]">
-                Browser-Side Document Suite
-              </span>
-              <h2 className="text-base font-bold text-[#101C35]">
-                Files for {selectedBooking.reference} ({selectedBooking.pickup} →{' '}
-                {selectedBooking.destination})
-              </h2>
-            </div>
-            <span className="text-xs text-[#687386]">
-              Click any card to preview, print, or download a real PDF
-            </span>
-          </div>
+      {/* Record Selector */}
+      <div className="rounded-xl border border-[#101C35]/12 bg-white p-4">
+        <label
+          htmlFor="doc-booking-select"
+          className="block text-xs font-bold uppercase tracking-wider text-[#687386] mb-1.5"
+        >
+          Active Record for Document Generation
+        </label>
+        <select
+          id="doc-booking-select"
+          value={selectedBooking.id}
+          onChange={(e) => setSelectedBookingId(e.target.value)}
+          className="h-11 w-full rounded-lg border border-[#101C35]/15 bg-[#FAFAF7] px-3 text-sm font-semibold text-[#101C35]"
+        >
+          {bookings.map((b) => (
+            <option key={b.id} value={b.id}>
+              {b.reference} [{b.bookingType}] — {b.customerName} ({b.pickup} → {b.destination}) [
+              {b.bookingStatus}]
+            </option>
+          ))}
+        </select>
+      </div>
 
-          <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-            {[
-              {
-                kind: 'confirmation' as const,
-                icon: FileCheck2,
-                title: 'Booking Confirmation',
-                sub: 'Summary, guest details & advance log',
-              },
-              {
-                kind: 'itinerary' as const,
-                icon: FileText,
-                title: 'Sample Itinerary',
-                sub: 'Route schedule & pickup milestones',
-              },
-              {
-                kind: 'receipt' as const,
-                icon: Receipt,
-                title: 'Sample Payment Receipt',
-                sub: `Advance ${formatINR(selectedBooking.advanceAmount)} (${selectedBooking.paymentStatus})`,
-              },
-              {
-                kind: 'trip-sheet' as const,
-                icon: FileSpreadsheet,
-                title: 'Driver Trip Sheet',
-                sub: assignedDriver
-                  ? `Driver: ${assignedDriver.name}`
-                  : 'Dispatch slip (pending driver)',
-              },
-            ].map((card) => {
-              const Icon = card.icon;
+      {/* Document Suite Grid */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {docCards.map((card) => {
+          const Icon = card.icon;
+          return (
+            <div
+              key={card.kind}
+              className="rounded-xl border border-[#101C35]/12 bg-white p-5 flex flex-col justify-between gap-4"
+            >
+              <div>
+                <div className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-[#E9F5EF] text-[#138A64]">
+                  <Icon className="h-5 w-5" />
+                </div>
+                <h2 className="mt-3 text-sm font-bold text-[#101C35]">{card.title}</h2>
+                <p className="mt-1 text-xs text-[#687386]">{card.subtitle}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewKind(card.kind)}
+                className="min-h-[40px] w-full rounded-lg bg-[#101C35] text-xs font-bold text-white hover:bg-[#18294A] cursor-pointer"
+              >
+                Preview &amp; Download PDF
+              </button>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Two-Column WhatsApp Automation Demonstration */}
+      <div className="rounded-2xl border border-[#101C35]/15 bg-white p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#101C35]/10 pb-4">
+          <div>
+            <h2 className="text-base font-bold text-[#101C35]">
+              WhatsApp Workflow Simulation (Visual Frontend Demo Only)
+            </h2>
+            <p className="text-xs text-[#687386]">
+              Demonstrates customer notification stages without calling any external messaging API.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setWaStepIndex(1)}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#101C35]/15 px-3 text-xs font-semibold text-[#101C35] cursor-pointer"
+            >
+              <Play className="h-3.5 w-3.5 text-[#138A64]" />
+              <span>Replay Sequence</span>
+            </button>
+            <a
+              href={buildWhatsAppUrl(
+                BUSINESS_CONFIG.contact.whatsappNumber,
+                `Hello ${BUSINESS_CONFIG.brand.name}, following up on ${selectedBooking.bookingType} reference ${selectedBooking.reference} (${selectedBooking.pickup} to ${selectedBooking.destination}).`
+              )}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#138A64] px-3 text-xs font-bold text-white hover:bg-[#0E6F50]"
+            >
+              <MessageCircle className="h-3.5 w-3.5" />
+              <span>Open User WhatsApp Link</span>
+              <ExternalLink className="h-3 w-3" />
+            </a>
+          </div>
+        </div>
+
+        <div className="mt-5 grid gap-6 lg:grid-cols-12">
+          {/* Left Column: Automation Stepper */}
+          <div className="lg:col-span-5 space-y-2.5">
+            {simulationTimeline.map((item, idx) => {
+              const active = idx < waStepIndex;
               return (
                 <button
-                  key={card.kind}
+                  key={item.step}
                   type="button"
-                  onClick={() => setDocModal({ kind: card.kind, bookingId: selectedBooking.id })}
-                  className="flex flex-col items-start justify-between gap-4 rounded-xl border border-[#101C35]/12 bg-[#FAFAF7] p-4 text-left hover:border-[#138A64] hover:bg-white transition-all cursor-pointer"
+                  onClick={() => setWaStepIndex(idx + 1)}
+                  className={`w-full text-left rounded-xl border p-3.5 transition-colors cursor-pointer flex items-center justify-between gap-2 ${
+                    active
+                      ? 'border-[#138A64]/40 bg-[#E9F5EF]/60 text-[#101C35]'
+                      : 'border-[#101C35]/10 bg-[#FAFAF7] text-[#687386]'
+                  }`}
                 >
-                  <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#101C35] text-[#D6AC60]">
-                    <Icon className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <p className="text-sm font-bold text-[#101C35]">{card.title}</p>
-                    <p className="text-xs text-[#687386] mt-0.5">{card.sub}</p>
-                  </div>
-                  <span className="text-xs font-bold text-[#138A64]">
-                    Preview / Download PDF →
-                  </span>
+                  <span className="text-xs font-bold">{item.step}</span>
+                  {active && <CheckCircle2 className="h-4 w-4 text-[#138A64] shrink-0" />}
                 </button>
               );
             })}
           </div>
-        </section>
-      )}
 
-      {/* WHATSAPP AUTOMATION DEMONSTRATION (2-Column Interactive Simulator) */}
-      <section className="rounded-2xl border border-[#101C35]/12 bg-white overflow-hidden shadow-sm">
-        <div className="border-b border-[#101C35]/10 bg-[#101C35] px-5 py-4 sm:px-6 text-white flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.18em] text-[#D6AC60]">
-              <MessageCircle className="h-3.5 w-3.5" />
-              Simulated WhatsApp Coordination Walkthrough
-            </span>
-            <h2 className="text-lg font-bold mt-0.5">
-              Automated Guest & Dispatch Experience (Frontend Simulation)
-            </h2>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handlePlayFromStart}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#138A64] px-3.5 text-xs font-bold text-white hover:bg-[#0E6F50] cursor-pointer"
-            >
-              <Play className="h-3.5 w-3.5" />
-              <span>Run Full Sequence</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleStepNext}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-3 text-xs font-semibold text-white hover:bg-white/20 cursor-pointer"
-            >
-              <StepForward className="h-3.5 w-3.5" />
-              <span>Next Step</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setIsPlaying(false);
-                setIsTyping(false);
-                setRevealedSteps(1);
-              }}
-              aria-label="Reset automation walkthrough"
-              className="inline-flex h-[38px] w-[38px] items-center justify-center rounded-lg border border-white/20 text-white/80 hover:bg-white/10 cursor-pointer"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 border-b border-[#138A64]/20 bg-[#E9F5EF] px-5 py-2.5 text-xs text-[#0E6F50]">
-          <ShieldAlert className="h-4 w-4 shrink-0" />
-          <span>
-            <strong>Simulation Notice:</strong> No messages are transmitted via the WhatsApp
-            Business API. This demonstrates how the automated customer journey looks for{' '}
-            <strong>{selectedBooking?.reference}</strong>.
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-12">
-          {/* LEFT SIDE: Automation Event Timeline */}
-          <div className="lg:col-span-5 border-b lg:border-b-0 lg:border-r border-[#101C35]/10 p-5 sm:p-6 bg-[#FAFAF7]">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-[#687386] mb-4">
-              Automation Event Timeline
-            </h3>
-            <ol className="space-y-3">
-              {AUTOMATION_STEPS.map((st) => {
-                const done = revealedSteps >= st.id;
-                const current = revealedSteps === st.id;
-                return (
-                  <li
-                    key={st.id}
-                    onClick={() => {
-                      setIsPlaying(false);
-                      setIsTyping(false);
-                      setRevealedSteps(st.id);
-                    }}
-                    className={`flex items-start gap-3 rounded-xl border p-3 transition-all cursor-pointer ${
-                      done
-                        ? 'border-[#138A64]/35 bg-white shadow-2xs'
-                        : 'border-[#101C35]/10 bg-white/40 opacity-60'
-                    }`}
-                  >
-                    <span
-                      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold mt-0.5 ${
-                        done
-                          ? 'bg-[#138A64] text-white'
-                          : 'bg-[#101C35]/10 text-[#687386]'
-                      }`}
-                    >
-                      {done ? <Check className="h-3.5 w-3.5" /> : st.id}
-                    </span>
-                    <div>
-                      <p
-                        className={`text-xs font-bold ${
-                          current ? 'text-[#138A64]' : 'text-[#101C35]'
-                        }`}
-                      >
-                        {st.id}. {st.title}
-                      </p>
-                      <p className="text-[11px] text-[#687386] mt-0.5">{st.detail}</p>
-                    </div>
-                  </li>
-                );
-              })}
-            </ol>
-          </div>
-
-          {/* RIGHT SIDE: WhatsApp Conversation Mockup */}
-          <div className="lg:col-span-7 p-4 sm:p-6 bg-[#EFEAE2] flex flex-col justify-between min-h-[520px]">
-            {/* Phone-like Header */}
-            <div className="rounded-t-2xl bg-[#075E54] text-white px-4 py-3 flex items-center justify-between shadow-xs">
-              <div className="flex items-center gap-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#138A64] font-bold text-xs">
-                  ST
-                </div>
-                <div>
-                  <p className="text-sm font-bold leading-tight">Suranna Travels (Demo Preview)</p>
-                  <p className="text-[11px] text-white/80">
-                    {isTyping ? 'typing...' : 'Simulated automated notifications'}
-                  </p>
-                </div>
+          {/* Right Column: Simulated WhatsApp Screen */}
+          <div className="lg:col-span-7 rounded-2xl border border-[#101C35]/15 bg-[#EFEAE2] overflow-hidden flex flex-col">
+            <div className="bg-[#075E54] text-white px-4 py-3 flex items-center justify-between text-xs">
+              <div>
+                <p className="font-bold">{BUSINESS_CONFIG.brand.name} — Simulated Feed</p>
+                <p className="text-[10px] text-white/75">
+                  Preview only · No live WhatsApp message sent
+                </p>
               </div>
-              <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-bold uppercase">
-                Mockup
+              <span className="rounded bg-white/15 px-2 py-0.5 text-[10px] font-bold">
+                {selectedBooking.reference}
               </span>
             </div>
 
-            {/* Message Thread */}
-            <div className="flex-1 bg-[#E5DDD5] p-4 space-y-3 overflow-y-auto max-h-[460px]">
-              <AnimatePresence>
-                {revealedSteps >= 1 && selectedBooking && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="max-w-[88%] rounded-xl rounded-tl-none bg-white p-3.5 text-xs text-[#101C35] shadow-2xs"
-                  >
-                    <p className="font-bold text-[#075E54]">Suranna Travels</p>
-                    <p className="mt-1 leading-relaxed">
-                      Hello <strong>{selectedBooking.customerName}</strong>! Your travel booking (
-                      <strong>{selectedBooking.reference}</strong>) has been recorded.
-                    </p>
-                    <p className="mt-1 text-[11px] text-[#687386]">
-                      {selectedBooking.pickup} → {selectedBooking.destination} •{' '}
-                      {formatDisplayDate(selectedBooking.travelDate)} at{' '}
-                      {formatDisplayTime(selectedBooking.pickupTime)}
-                    </p>
-                    <span className="mt-1.5 flex items-center justify-end gap-1 text-[10px] text-[#687386]">
-                      10:02 AM <CheckCheck className="h-3 w-3 text-[#34B7F1]" />
-                    </span>
-                  </motion.div>
-                )}
-
-                {revealedSteps >= 2 && selectedBooking && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="max-w-[88%] rounded-xl rounded-tl-none bg-white p-3.5 text-xs text-[#101C35] shadow-2xs space-y-2"
-                  >
-                    <p>Your journey details and booking confirmation are ready.</p>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setDocModal({ kind: 'confirmation', bookingId: selectedBooking.id })
-                      }
-                      className="flex w-full items-center gap-2.5 rounded-lg border border-[#101C35]/10 bg-[#FAFAF7] p-2.5 text-left hover:bg-[#E9F5EF] cursor-pointer"
-                    >
-                      <FileCheck2 className="h-5 w-5 text-[#138A64] shrink-0" />
-                      <div className="min-w-0 flex-1">
-                        <p className="font-bold truncate">
-                          {selectedBooking.reference}-confirmation.pdf
-                        </p>
-                        <p className="text-[10px] text-[#687386]">Booking Confirmation (Demo)</p>
-                      </div>
-                    </button>
-                  </motion.div>
-                )}
-
-                {revealedSteps >= 3 && selectedBooking && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="max-w-[88%] rounded-xl rounded-tl-none bg-white p-3.5 text-xs text-[#101C35] shadow-2xs space-y-2"
-                  >
-                    <p>Here is your sample journey itinerary document for quick reference:</p>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setDocModal({ kind: 'itinerary', bookingId: selectedBooking.id })
-                      }
-                      className="flex w-full items-center gap-2.5 rounded-lg border border-[#101C35]/10 bg-[#FAFAF7] p-2.5 text-left hover:bg-[#E9F5EF] cursor-pointer"
-                    >
-                      <FileText className="h-5 w-5 text-[#101C35] shrink-0" />
-                      <div className="min-w-0 flex-1">
-                        <p className="font-bold truncate">
-                          {selectedBooking.reference}-itinerary.pdf
-                        </p>
-                        <p className="text-[10px] text-[#687386]">Sample Itinerary Document</p>
-                      </div>
-                    </button>
-                  </motion.div>
-                )}
-
-                {revealedSteps >= 4 && selectedBooking && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="max-w-[88%] rounded-xl rounded-tl-none bg-white p-3.5 text-xs text-[#101C35] shadow-2xs space-y-2"
-                  >
-                    <p>
-                      Advance receipt logged ({formatINR(selectedBooking.advanceAmount)} —{' '}
-                      {selectedBooking.paymentStatus}).
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setDocModal({ kind: 'receipt', bookingId: selectedBooking.id })}
-                      className="flex w-full items-center gap-2.5 rounded-lg border border-[#101C35]/10 bg-[#FAFAF7] p-2.5 text-left hover:bg-[#E9F5EF] cursor-pointer"
-                    >
-                      <Receipt className="h-5 w-5 text-[#138A64] shrink-0" />
-                      <div className="min-w-0 flex-1">
-                        <p className="font-bold truncate">
-                          {selectedBooking.reference}-receipt.pdf
-                        </p>
-                        <p className="text-[10px] text-[#687386]">Sample Payment Receipt</p>
-                      </div>
-                    </button>
-                  </motion.div>
-                )}
-
-                {revealedSteps >= 5 && selectedBooking && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="max-w-[88%] rounded-xl rounded-tl-none bg-white p-3.5 text-xs text-[#101C35] shadow-2xs"
-                  >
-                    <p className="font-bold text-[#075E54]">Dispatch Status</p>
-                    <p className="mt-1 leading-relaxed">
-                      {assignedDriver && assignedUnit
-                        ? `Driver ${assignedDriver.name} (${assignedDriver.contactPlaceholder}) and ${assignedUnit.label} (${assignedUnit.unitCode}) have been assigned.`
-                        : 'Your driver and vehicle details will appear here once assigned by our dispatch desk.'}
-                    </p>
-                  </motion.div>
-                )}
-
-                {revealedSteps >= 6 && selectedBooking && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="max-w-[88%] rounded-xl rounded-tl-none bg-white p-3.5 text-xs text-[#101C35] shadow-2xs space-y-2"
-                  >
-                    <p>Internal Driver Trip Sheet generated for dispatch coordination:</p>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setDocModal({ kind: 'trip-sheet', bookingId: selectedBooking.id })
-                      }
-                      className="flex w-full items-center gap-2.5 rounded-lg border border-[#101C35]/10 bg-[#FAFAF7] p-2.5 text-left hover:bg-[#E9F5EF] cursor-pointer"
-                    >
-                      <FileSpreadsheet className="h-5 w-5 text-[#101C35] shrink-0" />
-                      <div className="min-w-0 flex-1">
-                        <p className="font-bold truncate">
-                          {pairedTrip?.id || selectedBooking.reference}-trip-sheet.pdf
-                        </p>
-                        <p className="text-[10px] text-[#687386]">Driver Trip Sheet (Demo)</p>
-                      </div>
-                    </button>
-                  </motion.div>
-                )}
-
-                {revealedSteps >= 7 && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="ml-auto max-w-[82%] rounded-xl rounded-tr-none bg-[#DCF8C6] p-3 text-xs text-[#101C35] shadow-2xs"
-                  >
-                    <p>Thank you! Everything is clear and ready for our trip.</p>
-                    <span className="mt-1 flex items-center justify-end gap-1 text-[10px] text-[#687386]">
-                      10:03 AM <CheckCheck className="h-3 w-3 text-[#34B7F1]" />
-                    </span>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-
-              {isTyping && (
-                <div className="inline-flex items-center gap-1 rounded-xl bg-white px-3.5 py-2.5 text-xs text-[#687386] shadow-2xs">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#687386] animate-bounce" />
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#687386] animate-bounce [animation-delay:150ms]" />
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#687386] animate-bounce [animation-delay:300ms]" />
+            <div className="p-4 space-y-3 min-h-[240px]">
+              {simulationTimeline.slice(0, waStepIndex).map((item) => (
+                <div
+                  key={item.step}
+                  className="max-w-[90%] rounded-xl rounded-tl-none bg-white p-3 shadow-xs text-xs text-[#101C35]"
+                >
+                  <p className="text-[10px] font-bold uppercase text-[#138A64] mb-1">
+                    {item.step}
+                  </p>
+                  <p className="leading-relaxed">{item.preview}</p>
                 </div>
-              )}
-            </div>
-
-            <div className="rounded-b-2xl bg-[#F0F0F0] px-4 py-2.5 text-[11px] text-[#687386] flex items-center justify-between">
-              <span>Simulated preview — interactive attachment cards open real browser PDFs</span>
-              <span className="font-bold text-[#075E54]">
-                Step {revealedSteps}/{AUTOMATION_STEPS.length}
-              </span>
+              ))}
             </div>
           </div>
         </div>
-      </section>
+      </div>
 
-      {docModal && modalBooking && (
+      {previewKind && (
         <DocumentPreviewModal
           open={true}
-          onClose={() => setDocModal(null)}
-          kind={docModal.kind}
-          booking={modalBooking}
+          onClose={() => setPreviewKind(null)}
+          kind={previewKind}
+          booking={selectedBooking}
           vehicleName={vehicleName}
-          fleetUnit={assignedUnit}
-          driver={assignedDriver}
-          trip={pairedTrip}
+          departure={linkedDeparture}
+          quote={linkedQuote}
+          trip={linkedTrip}
+          fleetUnit={linkedUnit}
+          driver={linkedDriver}
         />
       )}
     </div>

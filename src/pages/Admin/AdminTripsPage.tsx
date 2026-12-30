@@ -1,30 +1,21 @@
 import React, { useMemo, useState } from 'react';
-import {
-  AlertCircle,
-  CalendarRange,
-  CarFront,
-  FileSpreadsheet,
-  MapPin,
-  UserCheck,
-  Users,
-  X,
-} from 'lucide-react';
-import { useAppState } from '../../context/AppContext';
+import { Link } from 'react-router-dom';
+import { CalendarRange, CheckCircle2, FileText, Ticket } from 'lucide-react';
+import { useAppState } from '../../hooks/useAppState';
 import type { TripRecord, TripStatus } from '../../types';
-import { formatDisplayDate, formatDisplayTime } from '../../utils/formatters';
 import { DocumentPreviewModal } from '../../components/common/DocumentPreviewModal';
+import { formatDisplayDate, formatDisplayTime } from '../../utils/formatters';
+import {
+  getDriverConflictsForRange,
+  getFleetUnitConflictsForRange,
+} from '../../utils/quoteHelpers';
 
-const STATUS_TABS: ('All' | TripStatus)[] = [
-  'All',
-  'Upcoming',
-  'Ongoing',
-  'Completed',
-  'Cancelled (Demo)',
-];
+const TRIP_STATUSES: TripStatus[] = ['Upcoming', 'Ongoing', 'Completed', 'Cancelled (Demo)'];
 
 export const AdminTripsPage: React.FC = () => {
   const {
     trips,
+    departures,
     bookings,
     fleetUnits,
     drivers,
@@ -34,340 +25,294 @@ export const AdminTripsPage: React.FC = () => {
     markTripSheetGenerated,
   } = useAppState();
 
-  const [tab, setTab] = useState<'All' | TripStatus>('All');
-  const [activeTripModal, setActiveTripModal] = useState<TripRecord | null>(null);
-  const [selUnitId, setSelUnitId] = useState('');
-  const [selDriverId, setSelDriverId] = useState('');
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [feedbackMsg, setFeedbackMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(
+    null
+  );
   const [tripSheetTrip, setTripSheetTrip] = useState<TripRecord | null>(null);
 
-  const visibleTrips = useMemo(() => {
-    const filtered = tab === 'All' ? trips : trips.filter((t) => t.status === tab);
-    return [...filtered].sort((a, b) => a.travelDate.localeCompare(b.travelDate));
-  }, [trips, tab]);
+  const filteredTrips = useMemo(
+    () => trips.filter((t) => statusFilter === 'ALL' || t.status === statusFilter),
+    [trips, statusFilter]
+  );
 
-  const activeTrip = activeTripModal
-    ? trips.find((t) => t.id === activeTripModal.id) || null
-    : null;
-
-  const busyUnitIds = useMemo(() => {
-    return new Set(
-      trips
-        .filter(
-          (t) =>
-            t.id !== activeTrip?.id &&
-            (t.status === 'Upcoming' || t.status === 'Ongoing') &&
-            t.fleetUnitId
-        )
-        .map((t) => t.fleetUnitId as string)
-    );
-  }, [trips, activeTrip]);
-
-  const busyDriverIds = useMemo(() => {
-    return new Set(
-      trips
-        .filter(
-          (t) =>
-            t.id !== activeTrip?.id &&
-            (t.status === 'Upcoming' || t.status === 'Ongoing') &&
-            t.driverId
-        )
-        .map((t) => t.driverId as string)
-    );
-  }, [trips, activeTrip]);
-
-  const openManageTrip = (trip: TripRecord) => {
-    setActiveTripModal(trip);
-    setSelUnitId(trip.fleetUnitId || '');
-    setSelDriverId(trip.driverId || '');
-    setErrorMsg(null);
-  };
-
-  const handleSaveAssignment = () => {
-    if (!activeTrip) return;
-    const res = assignTripResources(activeTrip.id, selUnitId || null, selDriverId || null);
+  const handleAssign = (tripId: string, unitId: string, driverId: string) => {
+    const res = assignTripResources(tripId, unitId || null, driverId || null);
     if (!res.ok) {
-      setErrorMsg(res.error || 'Conflict prevented assignment.');
-      return;
+      setFeedbackMsg({ type: 'err', text: res.error || 'Schedule conflict detected.' });
+    } else {
+      setFeedbackMsg({
+        type: 'ok',
+        text: `Updated exclusive dispatch for ${tripId}. Availability recalculated across date window.`,
+      });
     }
-    setErrorMsg(null);
-    setActiveTripModal(null);
+    setTimeout(() => setFeedbackMsg(null), 5000);
   };
 
-  const handleOpenTripSheet = (trip: TripRecord) => {
-    markTripSheetGenerated(trip.id);
-    setTripSheetTrip(trip);
-  };
-
-  const sheetBooking = tripSheetTrip
-    ? bookings.find((b) => b.id === tripSheetTrip.bookingId) || bookings[0]
-    : undefined;
+  const sheetBooking = useMemo(() => {
+    if (!tripSheetTrip) return null;
+    return bookings.find((b) => b.id === tripSheetTrip.bookingId) || null;
+  }, [tripSheetTrip, bookings]);
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="font-editorial text-2xl sm:text-3xl text-[#101C35]">
-            Trips & Dispatch Timeline
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#101C35]/8 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#101C35]">
+            <CalendarRange className="h-3.5 w-3.5 text-[#138A64]" />
+            Exclusive Dispatch Schedule
+          </span>
+          <h1 className="mt-2 font-editorial text-2xl sm:text-3xl text-[#101C35]">
+            Trips &amp; Exclusive Dispatch
           </h1>
-          <p className="text-xs text-[#687386]">
-            Assign vehicles and drivers without conflicting double-bookings, update trip progress,
-            and generate driver trip sheets.
+          <p className="mt-1 text-xs sm:text-sm text-[#687386]">
+            Manage confirmed private vehicle hires and exclusive package dispatches with automatic
+            date-overlap validation. Shared-seat departures are coordinated separately at departure
+            level.
           </p>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E9F5EF] px-3 py-1 text-xs font-bold text-[#0E6F50] self-start">
-          <CalendarRange className="h-3.5 w-3.5" />
-          {visibleTrips.length} Trip(s)
-        </span>
+
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          aria-label="Filter trips by status"
+          className="h-11 rounded-lg border border-[#101C35]/15 bg-white px-3 text-sm font-semibold text-[#101C35]"
+        >
+          <option value="ALL">All Exclusive Trips</option>
+          {TRIP_STATUSES.map((st) => (
+            <option key={st} value={st}>
+              {st}
+            </option>
+          ))}
+        </select>
       </div>
 
-      {/* Status Filter Tabs */}
-      <div className="flex flex-wrap gap-2">
-        {STATUS_TABS.map((t) => {
-          const count = t === 'All' ? trips.length : trips.filter((x) => x.status === t).length;
-          return (
-            <button
-              key={t}
-              type="button"
-              onClick={() => setTab(t)}
-              className={`min-h-[40px] rounded-xl px-4 text-xs font-bold cursor-pointer transition-colors ${
-                tab === t
-                  ? 'bg-[#101C35] text-white'
-                  : 'border border-[#101C35]/15 bg-white text-[#687386] hover:text-[#101C35]'
-              }`}
-            >
-              {t} ({count})
-            </button>
-          );
-        })}
-      </div>
+      {feedbackMsg && (
+        <div
+          className={`rounded-xl border px-4 py-3 text-xs font-semibold ${
+            feedbackMsg.type === 'err'
+              ? 'border-red-300 bg-red-50 text-red-800'
+              : 'border-[#138A64]/30 bg-[#E9F5EF] text-[#0E6F50]'
+          }`}
+        >
+          {feedbackMsg.text}
+        </div>
+      )}
 
-      {/* Timeline List */}
-      {visibleTrips.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-[#101C35]/20 bg-white p-10 text-center">
-          <p className="font-bold text-[#101C35]">No trips in {tab}</p>
-          <p className="mt-1 text-xs text-[#687386]">Select another tab to view scheduled trips.</p>
+      {filteredTrips.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-[#101C35]/20 bg-white p-10 text-center text-sm text-[#687386]">
+          No exclusive trips match this status. Private quote requests appear here once accepted.
         </div>
       ) : (
         <div className="space-y-4">
-          {visibleTrips.map((trip) => {
-            const unit = fleetUnits.find((u) => u.id === trip.fleetUnitId);
-            const drv = drivers.find((d) => d.id === trip.driverId);
+          {filteredTrips.map((trip) => {
             const cat = vehicleCategories.find((v) => v.id === trip.vehicleCategoryId);
+            const eligibleUnits = fleetUnits.filter((u) => u.categoryId === trip.vehicleCategoryId);
+            const isClosed =
+              trip.status === 'Completed' || trip.status === 'Cancelled (Demo)';
 
             return (
               <div
                 key={trip.id}
-                className="rounded-2xl border border-[#101C35]/12 bg-white p-5 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                className="min-w-0 rounded-xl border border-[#101C35]/12 bg-white p-4 sm:p-5 space-y-4 shadow-xs"
               >
-                <div className="flex items-start gap-4 min-w-0">
-                  {/* Date Pillar */}
-                  <div className="hidden sm:flex flex-col items-center justify-center rounded-xl bg-[#FAFAF7] border border-[#101C35]/12 px-3.5 py-2.5 text-center shrink-0 min-w-[96px]">
-                    <span className="text-[11px] font-bold uppercase text-[#138A64]">
-                      {trip.id}
-                    </span>
-                    <span className="text-xs font-extrabold text-[#101C35] mt-0.5">
-                      {formatDisplayDate(trip.travelDate)}
-                    </span>
-                    <span className="text-[11px] text-[#687386]">
-                      {formatDisplayTime(trip.pickupTime)}
-                    </span>
-                  </div>
-
-                  <div className="min-w-0 space-y-1.5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                          trip.status === 'Ongoing'
-                            ? 'bg-[#138A64] text-white'
-                            : trip.status === 'Upcoming'
-                            ? 'bg-[#E9F5EF] text-[#0E6F50]'
-                            : trip.status === 'Cancelled (Demo)'
-                            ? 'bg-red-100 text-red-700'
-                            : 'bg-slate-100 text-slate-700'
-                        }`}
-                      >
-                        {trip.status}
+                      <span className="font-mono text-xs font-bold text-[#138A64]">
+                        {trip.id}
                       </span>
-                      <span className="text-xs font-mono font-semibold text-[#687386]">
-                        Ref: {trip.bookingReference}
+                      <span className="font-mono text-xs text-[#687386]">
+                        Booking {trip.bookingReference}
                       </span>
-                      <span className="sm:hidden text-xs font-semibold text-[#101C35]">
-                        • {formatDisplayDate(trip.travelDate)}
+                      <span className="rounded bg-[#101C35]/8 px-2 py-0.5 text-[10px] font-bold uppercase text-[#101C35]">
+                        {trip.bookingType}
                       </span>
                     </div>
-
-                    <h2 className="text-base font-bold text-[#101C35] flex items-center gap-1.5">
-                      <MapPin className="h-4 w-4 text-[#138A64] shrink-0" />
-                      <span className="truncate">{trip.routeLabel}</span>
+                    <h2 className="mt-1 text-lg font-bold text-[#101C35]">
+                      {trip.routeLabel}
                     </h2>
+                    <p className="text-xs text-[#687386]">
+                      Guest: <strong>{trip.customerName}</strong> ({trip.customerPhone}) ·{' '}
+                      {trip.passengers} pax · Category: <strong>{cat?.shortName}</strong>
+                    </p>
+                    <p className="text-xs font-semibold text-[#101C35] mt-1">
+                      Window: {formatDisplayDate(trip.startDate)} →{' '}
+                      {formatDisplayDate(trip.endDate)} · Pickup {formatDisplayTime(trip.pickupTime)}
+                    </p>
+                    {trip.intermediateStops && trip.intermediateStops.length > 0 && (
+                      <p className="text-[11px] text-[#687386] mt-0.5">
+                        Via: {trip.intermediateStops.join(' → ')}
+                      </p>
+                    )}
+                  </div>
 
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#687386]">
-                      <span className="inline-flex items-center gap-1">
-                        <Users className="h-3.5 w-3.5" />
-                        {trip.customerName} ({trip.passengers} guests)
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        <CarFront className="h-3.5 w-3.5 text-[#101C35]" />
-                        {unit ? `${unit.unitCode} (${cat?.shortName})` : `Needs ${cat?.shortName}`}
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        <UserCheck className="h-3.5 w-3.5 text-[#138A64]" />
-                        {drv ? drv.name : 'Unassigned Driver'}
-                      </span>
-                    </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={trip.status}
+                      onChange={(e) => updateTripStatus(trip.id, e.target.value as TripStatus)}
+                      aria-label={`Trip status for ${trip.id}`}
+                      className="h-10 rounded-lg border border-[#101C35]/15 bg-[#FAFAF7] px-3 text-xs font-bold text-[#101C35]"
+                    >
+                      {TRIP_STATUSES.map((st) => (
+                        <option key={st} value={st}>
+                          {st}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        markTripSheetGenerated(trip.id);
+                        setTripSheetTrip(trip);
+                      }}
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#101C35] px-3.5 text-xs font-bold text-white hover:bg-[#18294A] cursor-pointer"
+                    >
+                      <FileText className="h-3.5 w-3.5" />
+                      <span>Driver Trip Sheet</span>
+                    </button>
                   </div>
                 </div>
 
-                {/* Actions */}
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  <select
-                    value={trip.status}
-                    aria-label={`Trip status for ${trip.id}`}
-                    onChange={(e) => updateTripStatus(trip.id, e.target.value as TripStatus)}
-                    className="h-10 rounded-xl border border-[#101C35]/15 bg-[#FAFAF7] px-3 text-xs font-bold text-[#101C35]"
-                  >
-                    <option value="Upcoming">Upcoming</option>
-                    <option value="Ongoing">Ongoing</option>
-                    <option value="Completed">Completed</option>
-                    <option value="Cancelled (Demo)">Cancelled (Demo)</option>
-                  </select>
+                {/* Date-Conflict Checked Dispatch Controls */}
+                <div className="grid sm:grid-cols-2 gap-3 rounded-xl bg-[#FAFAF7] p-4 border border-[#101C35]/10 min-w-0">
+                  <div className="min-w-0">
+                    <label
+                      htmlFor={`unit-select-${trip.id}`}
+                      className="block text-[11px] font-bold uppercase tracking-wider text-[#687386] mb-1.5"
+                    >
+                      Assign Physical Vehicle ({cat?.shortName})
+                    </label>
+                    <select
+                      id={`unit-select-${trip.id}`}
+                      disabled={isClosed}
+                      value={trip.fleetUnitId || ''}
+                      onChange={(e) => handleAssign(trip.id, e.target.value, trip.driverId || '')}
+                      className="h-11 w-full min-w-0 max-w-full rounded-lg border border-[#101C35]/15 bg-white px-3 text-xs font-semibold text-[#101C35] disabled:opacity-50"
+                    >
+                      <option value="">Unassigned Vehicle Unit</option>
+                      {eligibleUnits.map((u) => {
+                        const isCurrent = trip.fleetUnitId === u.id;
+                        const conflict = getFleetUnitConflictsForRange(
+                          u,
+                          trip.startDate,
+                          trip.endDate,
+                          trips,
+                          departures,
+                          trip.id
+                        );
+                        return (
+                          <option
+                            key={u.id}
+                            value={u.id}
+                            disabled={!isCurrent && !conflict.available}
+                          >
+                            {u.label} ({u.unitCode})
+                            {!isCurrent && !conflict.available ? ` — ${conflict.reason}` : ''}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
 
-                  <button
-                    type="button"
-                    onClick={() => openManageTrip(trip)}
-                    className="min-h-[40px] rounded-xl bg-[#101C35] px-4 text-xs font-bold text-white hover:bg-[#18294A] cursor-pointer"
-                  >
-                    Assign Vehicle & Driver
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleOpenTripSheet(trip)}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#138A64]/35 bg-[#E9F5EF] px-3.5 text-xs font-bold text-[#0E6F50] hover:bg-[#138A64] hover:text-white transition-colors cursor-pointer"
-                  >
-                    <FileSpreadsheet className="h-3.5 w-3.5" />
-                    <span>{trip.tripSheetGenerated ? 'Trip Sheet ✓' : 'Trip Sheet'}</span>
-                  </button>
+                  <div className="min-w-0">
+                    <label
+                      htmlFor={`driver-select-${trip.id}`}
+                      className="block text-[11px] font-bold uppercase tracking-wider text-[#687386] mb-1.5"
+                    >
+                      Assign Driver (Overlap Checked)
+                    </label>
+                    <select
+                      id={`driver-select-${trip.id}`}
+                      disabled={isClosed}
+                      value={trip.driverId || ''}
+                      onChange={(e) => handleAssign(trip.id, trip.fleetUnitId || '', e.target.value)}
+                      className="h-11 w-full min-w-0 max-w-full rounded-lg border border-[#101C35]/15 bg-white px-3 text-xs font-semibold text-[#101C35] disabled:opacity-50"
+                    >
+                      <option value="">Unassigned Driver</option>
+                      {drivers.map((drv) => {
+                        const isCurrent = trip.driverId === drv.id;
+                        const conflict = getDriverConflictsForRange(
+                          drv.id,
+                          trip.startDate,
+                          trip.endDate,
+                          trips,
+                          departures,
+                          trip.id
+                        );
+                        return (
+                          <option
+                            key={drv.id}
+                            value={drv.id}
+                            disabled={
+                              !isCurrent && (!conflict.available || drv.availability !== 'Available')
+                            }
+                          >
+                            {drv.name}
+                            {drv.availability !== 'Available'
+                              ? ' (Off Duty)'
+                              : !isCurrent && !conflict.available
+                                ? ` — ${conflict.reason}`
+                                : ''}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
                 </div>
+
+                {trip.tripSheetGenerated && (
+                  <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#138A64]">
+                    <CheckCircle2 className="h-3.5 w-3.5" /> Driver Trip Sheet Ready
+                  </p>
+                )}
               </div>
             );
           })}
         </div>
       )}
 
-      {/* Assign Modal */}
-      {activeTrip && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A1224]/60 p-4 backdrop-blur-xs"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-[#101C35]/10 pb-3">
-              <div>
-                <span className="text-[11px] font-bold uppercase text-[#138A64]">
-                  {activeTrip.id}
-                </span>
-                <h3 className="font-bold text-base text-[#101C35]">{activeTrip.routeLabel}</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setActiveTripModal(null)}
-                className="h-9 w-9 flex items-center justify-center rounded-lg text-[#687386] cursor-pointer"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="rounded-xl bg-[#FAFAF7] p-3.5 text-xs space-y-1">
-              <p>
-                <strong>Guest:</strong> {activeTrip.customerName} ({activeTrip.customerPhone})
-              </p>
-              <p>
-                <strong>Passengers:</strong> {activeTrip.passengers} •{' '}
-                {formatDisplayDate(activeTrip.travelDate)}
-              </p>
-            </div>
-
-            <div>
-              <label className="text-xs font-bold text-[#687386] block mb-1">
-                Select Fleet Unit (Conflict Protected)
-              </label>
-              <select
-                value={selUnitId}
-                onChange={(e) => setSelUnitId(e.target.value)}
-                className="h-11 w-full rounded-xl border border-[#101C35]/15 bg-[#FAFAF7] px-3 text-xs font-medium"
-              >
-                <option value="">-- Unassigned --</option>
-                {fleetUnits.map((u) => {
-                  const conflict = busyUnitIds.has(u.id);
-                  const unavail = u.availability === 'Unavailable';
-                  return (
-                    <option key={u.id} value={u.id} disabled={conflict || unavail}>
-                      {u.label} ({u.unitCode}) —{' '}
-                      {conflict
-                        ? 'Conflict: Active on another trip'
-                        : unavail
-                        ? 'Unavailable'
-                        : u.availability}
-                    </option>
-                  );
-                })}
-              </select>
-            </div>
-
-            <div>
-              <label className="text-xs font-bold text-[#687386] block mb-1">
-                Select Driver (Demo Roster)
-              </label>
-              <select
-                value={selDriverId}
-                onChange={(e) => setSelDriverId(e.target.value)}
-                className="h-11 w-full rounded-xl border border-[#101C35]/15 bg-[#FAFAF7] px-3 text-xs font-medium"
-              >
-                <option value="">-- Unassigned --</option>
-                {drivers.map((d) => {
-                  const conflict = busyDriverIds.has(d.id);
-                  const off = d.availability === 'Off Duty';
-                  return (
-                    <option key={d.id} value={d.id} disabled={conflict || off}>
-                      {d.name} ({d.availability}
-                      {conflict ? ' — On another trip' : ''})
-                    </option>
-                  );
-                })}
-              </select>
-            </div>
-
-            {errorMsg && (
-              <div className="flex items-start gap-2 rounded-xl bg-red-50 p-3 text-xs font-semibold text-red-700">
-                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-                <span>{errorMsg}</span>
-              </div>
-            )}
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setActiveTripModal(null)}
-                className="min-h-[42px] rounded-xl border border-[#101C35]/15 px-4 text-xs font-bold cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleSaveAssignment}
-                className="min-h-[42px] rounded-xl bg-[#138A64] px-5 text-xs font-bold text-white cursor-pointer"
-              >
-                Confirm Dispatch
-              </button>
-            </div>
-          </div>
+      {/* Departure-Level Shared Coaches Summary */}
+      <div className="rounded-xl border border-[#101C35]/12 bg-white p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 className="text-sm font-bold text-[#101C35] flex items-center gap-2">
+            <Ticket className="h-4 w-4 text-[#138A64]" />
+            <span>Scheduled Departure Coaches (Departure-Level Allocation)</span>
+          </h2>
+          <Link
+            to="/admin/departures"
+            className="text-xs font-bold text-[#138A64] hover:underline"
+          >
+            Edit Coaches in Departures &amp; Seats →
+          </Link>
         </div>
-      )}
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 text-xs">
+          {departures
+            .filter((d) => d.status !== 'Cancelled (Demo)')
+            .map((dep) => {
+              const unit = fleetUnits.find((u) => u.id === dep.assignedFleetUnitId);
+              const drv = drivers.find((d) => d.id === dep.assignedDriverId);
+              return (
+                <div
+                  key={dep.id}
+                  className="rounded-lg border border-[#101C35]/10 bg-[#FAFAF7] p-3"
+                >
+                  <p className="font-mono font-bold text-[#101C35]">
+                    {dep.code} · {formatDisplayDate(dep.departureDate)}
+                  </p>
+                  <p className="font-semibold text-[#101C35] mt-0.5">
+                    {dep.origin} → {dep.destination}
+                  </p>
+                  <p className="text-[#687386] mt-1">
+                    Coach: {unit ? unit.label : 'Unassigned'} · Driver:{' '}
+                    {drv ? drv.name : 'Unassigned'}
+                  </p>
+                </div>
+              );
+            })}
+        </div>
+      </div>
 
-      {/* Driver Trip Sheet Modal */}
       {tripSheetTrip && sheetBooking && (
         <DocumentPreviewModal
           open={true}
@@ -378,9 +323,9 @@ export const AdminTripsPage: React.FC = () => {
             vehicleCategories.find((v) => v.id === tripSheetTrip.vehicleCategoryId)?.name ||
             tripSheetTrip.vehicleCategoryId
           }
+          trip={tripSheetTrip}
           fleetUnit={fleetUnits.find((u) => u.id === tripSheetTrip.fleetUnitId)}
           driver={drivers.find((d) => d.id === tripSheetTrip.driverId)}
-          trip={tripSheetTrip}
         />
       )}
     </div>

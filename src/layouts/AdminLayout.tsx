@@ -13,33 +13,39 @@ import {
   Globe,
   LayoutDashboard,
   Menu,
+  MessageSquareQuote,
   RotateCcw,
   Search,
   ShieldCheck,
+  Ticket,
   UserCheck,
   X,
 } from 'lucide-react';
 import { BUSINESS_CONFIG } from '../config/business';
-import { useAppState } from '../context/AppContext';
+import { useAppState } from '../hooks/useAppState';
 import { formatTimestamp } from '../utils/formatters';
 import { BrandMark } from '../components/common/BrandMark';
 
 const ADMIN_NAV = [
   { label: 'Overview', to: '/admin', icon: LayoutDashboard, end: true },
   { label: 'Bookings', to: '/admin/bookings', icon: ClipboardList, end: false },
-  { label: 'Fleet Management', to: '/admin/fleet', icon: CarFront, end: false },
+  { label: 'Departures & Seats', to: '/admin/departures', icon: Ticket, end: false },
+  { label: 'Quote Requests', to: '/admin/quotes', icon: MessageSquareQuote, end: false },
+  { label: 'Fleet', to: '/admin/fleet', icon: CarFront, end: false },
   { label: 'Drivers', to: '/admin/drivers', icon: UserCheck, end: false },
-  { label: 'Trips', to: '/admin/trips', icon: CalendarRange, end: false },
-  { label: 'Payments & Receipts', to: '/admin/payments', icon: CreditCard, end: false },
+  { label: 'Trips & Dispatch', to: '/admin/trips', icon: CalendarRange, end: false },
+  { label: 'Payments', to: '/admin/payments', icon: CreditCard, end: false },
   { label: 'Documents', to: '/admin/documents', icon: FileText, end: false },
 ];
 
 const BREADCRUMB_TITLES: Record<string, string> = {
   '/admin': 'Overview',
   '/admin/bookings': 'Bookings',
+  '/admin/departures': 'Departures & Seats',
+  '/admin/quotes': 'Quote Requests',
   '/admin/fleet': 'Fleet Management',
   '/admin/drivers': 'Drivers',
-  '/admin/trips': 'Trips',
+  '/admin/trips': 'Trips & Dispatch',
   '/admin/payments': 'Payments & Receipts',
   '/admin/documents': 'Documents & WhatsApp Demo',
 };
@@ -50,8 +56,12 @@ export const AdminLayout: React.FC = () => {
     setAdminEnteredDemo,
     activities,
     bookings,
+    quotes,
+    departures,
     resetDemoData,
-    getCategoryAvailabilityStats,
+    getCategoryUnitCounts,
+    migratedNotice,
+    dismissMigratedNotice,
   } = useAppState();
 
   const [collapsed, setCollapsed] = useState(false);
@@ -66,12 +76,19 @@ export const AdminLayout: React.FC = () => {
   const currentTitle = BREADCRUMB_TITLES[location.pathname] || 'Dashboard';
 
   const pendingCount = useMemo(
-    () => bookings.filter((b) => b.bookingStatus === 'Pending Confirmation').length,
-    [bookings]
+    () =>
+      quotes.filter((q) => q.status === 'New Request' || q.status === 'Reviewing').length +
+      bookings.filter(
+        (b) => b.bookingStatus === 'Quote Requested' || b.bookingStatus === 'Follow-up Required'
+      ).length,
+    [quotes, bookings]
   );
 
-  const innovaStats = getCategoryAvailabilityStats('innova-crysta');
-  const travellerStats = getCategoryAvailabilityStats('traveller-17');
+  const innovaStats = getCategoryUnitCounts('innova-crysta');
+  const travellerStats = getCategoryUnitCounts('traveller-17');
+  const activeDeparturesCount = departures.filter(
+    (d) => d.status !== 'Cancelled (Demo)' && d.status !== 'Departed (Demo)'
+  ).length;
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -116,15 +133,19 @@ export const AdminLayout: React.FC = () => {
             automation workflows.
           </p>
 
-          <div className="mt-6 grid grid-cols-2 gap-3 rounded-xl bg-[#101C35]/70 p-4 border border-white/10 text-xs">
+          <div className="mt-6 grid grid-cols-3 gap-3 rounded-xl bg-[#101C35]/70 p-4 border border-white/10 text-xs">
             <div>
-              <span className="text-white/60 block">Live Demo Bookings</span>
-              <span className="text-lg font-bold text-white">{bookings.length} Records</span>
+              <span className="text-white/60 block">Scheduled Departures</span>
+              <span className="text-lg font-bold text-white">{activeDeparturesCount} Demo Runs</span>
             </div>
             <div>
-              <span className="text-white/60 block">Available Fleet Units</span>
+              <span className="text-white/60 block">Quote Requests</span>
+              <span className="text-lg font-bold text-[#D6AC60]">{quotes.length} Records</span>
+            </div>
+            <div>
+              <span className="text-white/60 block">Operational Fleet</span>
               <span className="text-lg font-bold text-[#138A64]">
-                {innovaStats.available + travellerStats.available} Units Ready
+                {innovaStats.operational + travellerStats.operational} Units Ready
               </span>
             </div>
           </div>
@@ -404,13 +425,26 @@ export const AdminLayout: React.FC = () => {
         {/* Subtle persistent demo status banner */}
         <div className="border-b border-[#138A64]/15 bg-[#E9F5EF]/60 px-4 py-2 sm:px-6 text-xs text-[#0E6F50] flex flex-wrap items-center justify-between gap-2">
           <span>
-            <strong>Connected Operations Demo:</strong> Changes here sync immediately with the
-            customer website and persist in browser LocalStorage.
+            <strong>Connected Operations Demo:</strong> Shared-seat inventory, quote builder, and
+            date-checked dispatch sync live with the customer website.
           </span>
           <Link to="/book" className="font-bold underline hover:text-[#101C35]">
-            Open Customer Booking Form →
+            Open Customer Booking Hub →
           </Link>
         </div>
+
+        {migratedNotice && (
+          <div className="border-b border-[#D6AC60]/30 bg-[#FFF8EB] px-4 py-2.5 sm:px-6 text-xs text-[#6B4E16] flex items-center justify-between gap-3">
+            <span>{migratedNotice}</span>
+            <button
+              type="button"
+              onClick={dismissMigratedNotice}
+              className="shrink-0 font-bold underline cursor-pointer hover:text-[#101C35]"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
 
         {/* Route Outlet */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
@@ -428,9 +462,9 @@ export const AdminLayout: React.FC = () => {
           <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-2xl border border-[#101C35]/15">
             <h3 className="text-lg font-bold text-[#101C35]">Reset Demo Dataset?</h3>
             <p className="mt-2 text-sm text-[#687386]">
-              This restores the original illustrative fleet availability (13 on trip, 9 available),
-              seeded bookings, drivers, and baseline metrics. Any live test bookings saved in
-              LocalStorage will be cleared.
+              This restores the seeded v2 demo departures, seat inventory, quote requests, private
+              dispatch schedules, operational fleet units, and driver roster. Any live test entries
+              saved in LocalStorage will be cleared.
             </p>
             <div className="mt-5 flex justify-end gap-3">
               <button

@@ -1,90 +1,102 @@
-# SURANNA TRAVELS — Premium Travel Booking Platform & Operations Demo
+# SURANNA TRAVELS — Multi-Mode Travel Booking & Operations Demo
 
-An interactive, mobile-first, frontend-only travel booking platform and connected operations dashboard designed and built by **Majin Studios** as a client-facing product demonstration for **Suranna Travels**.
+A responsive, frontend-only travel booking platform and connected operations dashboard built for **SURANNA TRAVELS** by **Majin Studios** using React 19, Vite, TypeScript, Tailwind CSS 4, Framer Motion, GSAP, Lucide Icons, jsPDF, and QRCode.
 
-> **Important Notice:** This is a 100% frontend-only client demonstration. There is no backend server, no database, no live payment gateway, no live maps distance API, and no WhatsApp Business API integration. All bookings, simulated UPI advance receipts, fleet availability updates, driver assignments, and WhatsApp notification previews run locally in the browser and persist via `localStorage`.
+> **Important Demonstration Notice:** This application runs 100% in the browser with no backend, no database, no live map fare API, no payment gateway, and no WhatsApp Business API. All bookings, schedules, seat counts, quotations, receipts, and dispatch actions persist locally via `LocalStorage` for demonstration purposes.
 
 ---
 
-## 1. Quick Start
+## Quick Start
 
 ```bash
 npm install
 npm run dev
 ```
 
-Build for production:
+Build & lint verification:
 
 ```bash
+npm run lint
 npm run build
-npm run preview
 ```
 
 ---
 
-## 2. Available Routes
+## Travel Booking Models
 
-### Customer-Facing Website
-- `/` — Cinematic Hero, Quick Ride Finder widget, Trust Strip, Why Travel With Us (`#about`), Interactive Fleet Showcase, Curated Tour Packages, Fare Calculator Preview, Booking Workflow, Digital Automation Preview, and QR Scan-to-Book section
-- `/fleet` — Vehicle discovery & side-by-side comparison (`Toyota Innova Crysta` & `17-Seater Traveller`)
-- `/fleet/:vehicleId` — Dedicated vehicle gallery, specs, live demo availability, and prefilled booking action
-- `/packages` — Destination highlights (`Tirupati`, `Sabarimala`, `Goa`, `Araku Valley`) & two featured package groupings
-- `/packages/:packageId` — Editorial package detail gallery, destination focus selector, disclaimer, and WhatsApp enquiry
-- `/book` — Multi-step booking flow with interactive Fare Calculator, illustrative route presets, illustrative Hyderabad → Tirupati (`₹14,200`) showcase quote, guest form validation, and simulated UPI advance screen (`₹2,000`)
-- `/booking/confirmation` — Instant booking reference, simulated advance summary, browser-generated PDF downloads (Confirmation, Receipt, Sample Itinerary), and pre-filled WhatsApp enquiry
-- `/contact` — Configurable contact channels and simulated enquiry form
+The platform models three distinct customer journeys instead of forcing all trips into a single generic `distance * per-km` formula:
 
-### Operations Admin Dashboard (Demo)
-- `/admin` — Demo entry screen + KPI Overview (`47` bookings / `₹1,54,000` revenue / `13` on trip / `9` available illustrative baseline combined with live browser submissions), date-range filters (`Today`, `Last 7 days`, `Last 30 days`), SVG trend charts, and fleet utilization
-- `/admin/bookings` — Searchable & filterable bookings table (responsive cards on mobile), detail/edit drawer, status updates, and conflict-checked vehicle/driver assignment
-- `/admin/fleet` — Live fleet unit availability management (`Available`, `On Trip`, `Unavailable`), live category per-km rate editor, and local sample unit addition
-- `/admin/drivers` — Privacy-safe sample driver roster with assignment modal
-- `/admin/trips` — Chronological trip schedule (`Upcoming`, `Ongoing`, `Completed`, `Cancelled (Demo)`), conflict-protected dispatch assignment, and Driver Trip Sheet generator
-- `/admin/payments` — Simulated advance logs and printable/downloadable sample receipts
-- `/admin/documents` — Browser-generated PDF suite + interactive two-column **WhatsApp Automation Demonstration**
+### 1. Shared-Seat Booking (`/book/seats`)
+- Built for solo travellers, couples, and small groups joining an illustrative scheduled departure (e.g., `Hyderabad → Tirupati`, `17-Seater Traveller`).
+- Displays configured capacity, reserved seats, and remaining open seats derived strictly from non-cancelled bookings.
+- Calculates fare solely from `selectedSeats × configuredFarePerSeat`.
+- **Inventory integrity:** Reserving seats decrements remaining departure seats without blocking any unrelated physical vehicle category in exclusive dispatch. Cancelling a seat reservation releases those seats back to inventory, and overselling beyond remaining capacity is prevented.
 
----
+### 2. Private Vehicle Hire (`/book/private` & `/book/quote/:quoteId`)
+- Built for families, friends, corporate teams, and custom itineraries booking an entire vehicle category (`Toyota Innova Crysta` — 7 seats AC, or `17-Seater Traveller` — 17 seats pushback AC).
+- Supports **One Way**, **Round Trip**, **Multi-Day Journey**, and **Custom Itinerary** with intermediate stops, return dates, luggage bags, and special requirements.
+- **No fabricated instant km billing:** Submitting a private trip creates an itemized **Quote Request** synced immediately to **Admin → Quote Requests**. Where an illustrative sample quote exists (such as the Hyderabad–Tirupati Innova ₹28,500 or 17-Seater Traveller ₹48,500 market showcase examples), it is displayed with explicit inclusion and exclusion notes rather than claiming a verified all-inclusive price.
+- Customers can view prepared quotations interactively at `/book/quote/:quoteId`, verify every included/additional/actuals component, check provisional markers, and simulate acceptance or proceed via WhatsApp enquiry.
 
-## 3. Where to Change Brand Information & Pricing
-
-All configurable business details live in one central file:
-
-- [`src/config/business.ts`](src/config/business.ts)
-  - `brand.name`, `brand.tagline`, `brand.copyrightHolder`
-  - `contact.phoneDisplay`, `contact.whatsappNumber`, `contact.email`, `contact.officeAddress`, `contact.serviceRegions`, `contact.socialLinks`
-  - `booking.defaultAdvanceAmount` (default: `2000`), `booking.demoUpiId`, `booking.deployedBaseOrigin` (optional override for the QR code target URL)
-  - `pricing.vehicles` (`innova-crysta`: `₹18/km`, `7 seats`; `traveller-17`: `₹26/km`, `17 seats`)
-  - `pricing.packages` (`tirupati-sabarimala`: `₹3,999` indicative starting price; `goa-araku`: `₹4,999` indicative starting price)
-  - `illustrativeRoutes` & `pricing.illustrativeQuote` (`Hyderabad → Tirupati` ₹14,200 showcase example)
-  - `adminOverviewBaseline` (illustrative baseline metrics for `today`, `7d`, `30d`)
-
-Vehicle galleries and package editorial copy live in:
-- [`src/data/vehicles.ts`](src/data/vehicles.ts)
-- [`src/data/packages.ts`](src/data/packages.ts)
+### 3. Tour Package Bookings (`/packages`, `/packages/:packageId`, `/book/package`)
+- Highlights destinations independently (**Tirupati**, **Sabarimala**, **Goa**, **Araku Valley**) grouped under configurable showcase packages:
+  - `Tirupati / Sabarimala` — ₹5,999 (`Starting Price`, unconfirmed pricing basis)
+  - `Goa / Araku` — ₹9,999 (`Starting Price`, unconfirmed pricing basis)
+- Never multiplies indicative starting prices by passenger count unless explicitly configured as `Per Person`.
+- Offers mode selection per package (**Join Scheduled Shared Departure** vs **Hire Exclusive Private Vehicle** vs **Availability Enquiry**) without inventing hotels, meals, darshan tickets, or unverified package inclusions.
 
 ---
 
-## 4. How Connected Demo State & LocalStorage Work
+## Customer Website Routes
 
-Global shared state is managed in [`src/context/AppContext.tsx`](src/context/AppContext.tsx) and persisted automatically to `localStorage` under the key `suranna_travels_demo_state_v1`.
-
-- **Customer Booking → Admin Sync:** Submitting a booking in `/book` creates a new `BookingRecord`, a paired `TripRecord`, logs activity notifications, and reserves an available `FleetUnit` in that vehicle category (reducing available count across both `/fleet` and `/admin/fleet`).
-- **Admin Dispatch → Fleet & Trip Sync:** Assigning a vehicle unit and driver updates the trip, booking, unit (`On Trip`), and driver (`On Trip`) while preventing conflicting double-assignments to active trips. Completing or cancelling a trip automatically releases the assigned unit and driver back to `Available`.
-- **Live Rate Sync:** Updating category ₹/km rates in `/admin/fleet` immediately updates `/fleet`, `/book` fare calculation, and customer previews.
-- **Browser-Generated PDFs:** [`src/utils/documentGenerator.ts`](src/utils/documentGenerator.ts) dynamically loads `jspdf` to generate downloadable A4 PDFs (Booking Confirmation, Sample Payment Receipt, Sample Itinerary, and Driver Trip Sheet) entirely inside the browser.
-
-### How to Reset Demo Data
-
-Inside `/admin` (top bar), click **Reset Demo** → **Confirm Reset** to clear `localStorage` and restore the original seeded dataset (`13` On Trip, `9` Available, `7` seeded bookings, and baseline overview metrics).
+| Route | Purpose |
+| :--- | :--- |
+| `/` | Editorial homepage introducing all three booking journeys, popular destinations, scheduled shared departures, private fleet preview, package highlights, document automation preview, QR scan-to-book, and contact CTAs |
+| `/book` | Mode selector hub routing clearly to Shared Seats, Private Hire, Packages, or Customer Quotation lookup |
+| `/book/seats` | Scheduled departure search, seat availability viewer, seat reservation checkout |
+| `/book/private` | Exclusive private vehicle hire & custom itinerary quotation request flow |
+| `/book/package` | Destination-first tour package booking flow (shared departure or private package mode) |
+| `/book/quote/:quoteId` | Interactive customer-facing itemized quotation review & demo acceptance screen |
+| `/booking/confirmation` | Mode-aware demo confirmation with downloadable PDF Confirmation, Sample Receipt, Quotation (if applicable), and Journey Itinerary |
+| `/fleet` & `/fleet/:vehicleId` | Vehicle category showcase, image galleries, group suitability, specs comparison, and Private Hire CTAs |
+| `/packages` & `/packages/:packageId` | Destination magazine experience & package mode selection |
+| `/contact` | Enquiry details & configurable contact placeholders |
 
 ---
 
-## 5. Local Photography & Asset Manifest
+## Admin Operations Dashboard (`/admin`)
 
-All photographs are downloaded, resized, compressed, and converted to `.webp` (with `-sm.webp` 720w mobile variants) inside `public/images/`:
+All customer submissions sync in real time with the connected Admin workspace:
 
-- `public/images/hero/` — Hero and road-trip editorial scenes
-- `public/images/fleet/` — Toyota Innova Crysta and Force Traveller exterior/interior galleries
-- `public/images/destinations/` — Tirupati, Sabarimala, Goa, and Araku Valley photography
-- `public/images/experiences/` — Scenic ghat highway & national highway views
-- `public/images/asset-manifest.json` — Complete manifest documenting dimensions, file sizes, usage, and source attribution
+| Admin Route | Capabilities |
+| :--- | :--- |
+| `/admin` | **Overview:** Distinguishes illustrative historical benchmarks (`47` sample bookings / `₹3,24,000` sample booking value in 30d) from live session metrics: shared seats reserved/open, open quote pipeline (not counted as revenue), confirmed exclusive dispatches, and simulated advances collected |
+| `/admin/bookings` | **Bookings:** Search & filter by booking type (`shared-seat`, `private-hire`, `package`, `custom-quote`), status, date, and route. Never attaches whole-vehicle dispatch controls to shared-seat bookings |
+| `/admin/departures` | **Departures & Seats:** Add, edit, or cancel scheduled coach departures, inspect linked passengers, release cancelled seats, and assign departure-level coaches/drivers |
+| `/admin/quotes` | **Quote Requests & Builder:** Interactive itemized operator quotation builder supporting 11 components (vehicle hire, fuel, driver allowance, tolls, parking, permits, night halt, extra-day, extra-distance, custom lines), 5 inclusion states (`Included`, `Separately Charged`, `Payable at Actuals`, `To Be Confirmed`, `Not Applicable`), discounts, taxes, provisional alerts, PDF export, WhatsApp prefill link, and one-click simulated acceptance into Dispatch |
+| `/admin/fleet` | **Fleet Management:** Operational vs maintenance toggles, sample unit additions (no fake registration numbers), and per-unit date-range availability checking |
+| `/admin/drivers` | **Drivers:** Sample driver roster (explicitly marked demo) with duty toggle and overlapping date-window checks |
+| `/admin/trips` | **Trips & Dispatch:** Assign physical vehicles and drivers to confirmed exclusive private/package dispatches with automatic date-overlap rejection across trips and scheduled departures, plus Driver Trip Sheet PDFs |
+| `/admin/payments` | **Payments:** Separates simulated advances collected, pending advances, estimated balances, refunded demo records, and uncollected open quote pipeline — with zero real transaction claims or payment QR codes |
+| `/admin/documents` | **Documents & WhatsApp Demo:** Mode-aware browser PDF suite (`Confirmation`, `Itemized Quotation`, `Sample Receipt`, `Itinerary`, `Driver Trip Sheet`) and a visual frontend-only WhatsApp workflow simulator |
+
+---
+
+## Configuration & Assets
+
+### 1. Business Details & Configurable Pricing (`src/config/business.ts`)
+Edit `src/config/business.ts` to customize:
+- `brand` (business name, tagline, logo fallback wordmark, demo notices)
+- `contact` (phone display/raw, WhatsApp E.164 digits, email, service hours, deployment origin fallback for website QR codes)
+- `pricing.vehicles` (`innova-crysta`, `traveller-17`, reference tariff notes)
+- `pricing.packages` (`configuredAmount`, `pricingBasis`, `availableModes`, disclaimers)
+- `pricing.defaultQuoteLineTemplates` & `pricing.approvedIllustrativeQuotes`
+- `adminOverviewBaseline` (today / 7d / 30d historical illustrative figures)
+
+### 2. LocalStorage Architecture & Demo Reset
+- Active schema key: `suranna_travels_demo_state_v3`
+- Automatic migration upgrades legacy `v1` and `v2` LocalStorage entries safely onto the current schema without losing live demo submissions or carrying over legacy per-km billing formulas, displaying a dismissible upgrade notice in Admin.
+- Click **Reset Demo** inside the Admin top bar at any time to restore the initial seeded `v2` departures, seat reservations, quote requests, dispatches, fleet units, and driver roster.
+
+### 3. Local Optimized Photography (`public/images/`)
+All photographs are stored locally as compressed WebP files (including `-sm.webp` responsive variants) under `public/images/{hero,fleet,destinations,experiences}/` and indexed in `public/images/asset-manifest.json`.

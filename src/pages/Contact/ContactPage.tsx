@@ -7,7 +7,7 @@ import { buildWhatsAppUrl } from '../../utils/formatters';
 export const ContactPage: React.FC = () => {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
-  const [routeInterest, setRouteInterest] = useState('Tirupati / Sabarimala');
+  const [interest, setInterest] = useState('Shared Seat Departure');
   const [message, setMessage] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -24,7 +24,7 @@ export const ContactPage: React.FC = () => {
 
   const whatsappHref = buildWhatsAppUrl(
     BUSINESS_CONFIG.contact.whatsappNumber,
-    `Hello ${BUSINESS_CONFIG.brand.name}, I would like to enquire about ${routeInterest}. Name: ${name || 'Guest'}`
+    `Hello ${BUSINESS_CONFIG.brand.name}, I would like to enquire about: ${interest}. Name: ${name || 'Guest'}`
   );
 
   return (
@@ -32,23 +32,22 @@ export const ContactPage: React.FC = () => {
       <section className="bg-[#101C35] text-white py-14 sm:py-20">
         <div className="safe-container">
           <span className="text-xs font-bold uppercase tracking-[0.2em] text-[#D6AC60]">
-            Booking Desk & Travel Support
+            Booking Desk &amp; Travel Support
           </span>
           <h1 className="mt-2 font-editorial text-4xl sm:text-5xl">
             Let’s Plan Your Next Road Journey.
           </h1>
           <p className="mt-3 max-w-2xl text-sm sm:text-base text-white/80">
-            Contact placeholders shown below are configurable in our central business settings file.
-            Reach out via WhatsApp or submit a simulated enquiry below.
+            Contact placeholders below are configurable in our central business settings file.
+            Reach out via WhatsApp or choose one of our interactive booking flows.
           </p>
         </div>
       </section>
 
       <section className="safe-container mt-10 grid grid-cols-1 lg:grid-cols-12 gap-8">
-        {/* Contact Details */}
         <div className="lg:col-span-5 space-y-5">
           <div className="rounded-2xl border border-[#101C35]/12 bg-white p-6 sm:p-7 space-y-5">
-            <h2 className="font-editorial text-2xl text-[#101C35]">Dispatch & Enquiry Channels</h2>
+            <h2 className="font-editorial text-2xl text-[#101C35]">Dispatch &amp; Enquiry Channels</h2>
 
             <div className="space-y-4 text-sm">
               <a
@@ -120,16 +119,15 @@ export const ContactPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Simulated Enquiry Form */}
         <div className="lg:col-span-7">
           <div className="rounded-2xl border border-[#101C35]/12 bg-white p-6 sm:p-8">
             <h2 className="font-editorial text-2xl sm:text-3xl text-[#101C35]">
               Send a Travel Enquiry (Demo)
             </h2>
             <p className="mt-1 text-sm text-[#687386]">
-              Prefer a ready estimate first?{' '}
+              Want to reserve seats or request a tailored vehicle quote directly?{' '}
               <Link to="/book" className="font-bold text-[#138A64] underline">
-                Open the Fare Calculator & Booking Flow
+                Choose Your Booking Mode
               </Link>
               .
             </p>
@@ -142,7 +140,7 @@ export const ContactPage: React.FC = () => {
                 </div>
                 <p className="text-sm text-[#101C35]">
                   Thank you, <strong>{name}</strong>. This frontend demonstration captured your
-                  enquiry for <strong>{routeInterest}</strong>. No external message or email was
+                  enquiry for <strong>{interest}</strong>. No external message or email was
                   transmitted.
                 </p>
                 <div className="flex flex-wrap gap-3 pt-2">
@@ -208,25 +206,19 @@ export const ContactPage: React.FC = () => {
                     htmlFor="contact-route"
                     className="block text-xs font-bold uppercase tracking-wider text-[#687386] mb-1.5"
                   >
-                    Package or Vehicle Interest
+                    Travel Interest
                   </label>
                   <select
                     id="contact-route"
-                    value={routeInterest}
-                    onChange={(e) => setRouteInterest(e.target.value)}
+                    value={interest}
+                    onChange={(e) => setInterest(e.target.value)}
                     className="h-12 w-full rounded-xl border border-[#101C35]/15 bg-[#FAFAF7] px-3.5 text-sm focus:border-[#138A64] focus:bg-white focus:outline-none"
                   >
-                    <option value="Tirupati / Sabarimala">
-                      Tirupati / Sabarimala (Indicative ₹3,999+)
-                    </option>
-                    <option value="Goa / Araku">Goa / Araku (Indicative ₹4,999+)</option>
-                    <option value="Toyota Innova Crysta Charter">
-                      Toyota Innova Crysta (₹18/km)
-                    </option>
-                    <option value="17-Seater Traveller Charter">
-                      17-Seater Traveller (₹26/km)
-                    </option>
-                    <option value="Custom Outstation Route">Custom Outstation Route</option>
+                    <option value="Shared Seat Departure">Book Shared Seats on Scheduled Departure</option>
+                    <option value="Private Innova Crysta Quote">Private Toyota Innova Crysta (7 Seats)</option>
+                    <option value="Private 17-Seater Traveller Quote">Private 17-Seater Traveller (17 Seats)</option>
+                    <option value="Tirupati / Sabarimala Package">Tirupati / Sabarimala Package Details</option>
+                    <option value="Goa / Araku Package">Goa / Araku Package Details</option>
                   </select>
                 </div>
 
@@ -242,7 +234,7 @@ export const ContactPage: React.FC = () => {
                     rows={4}
                     value={message}
                     onChange={(e) => setMessage(e.target.value)}
-                    placeholder="Preferred travel dates, pickup point, passenger count..."
+                    placeholder="Preferred travel dates, destination, passenger count..."
                     className="w-full rounded-xl border border-[#101C35]/15 bg-[#FAFAF7] p-3.5 text-sm focus:border-[#138A64] focus:bg-white focus:outline-none"
                   />
                 </div>

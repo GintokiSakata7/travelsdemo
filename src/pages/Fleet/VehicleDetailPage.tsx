@@ -4,19 +4,20 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
+  Info,
   Luggage,
   MessageCircle,
   Users,
   Wind,
 } from 'lucide-react';
 import { BUSINESS_CONFIG } from '../../config/business';
-import { useAppState } from '../../context/AppContext';
+import { useAppState } from '../../hooks/useAppState';
 import { buildWhatsAppUrl } from '../../utils/formatters';
 import { ResponsiveImage } from '../../components/common/ResponsiveImage';
 
 export const VehicleDetailPage: React.FC = () => {
   const { vehicleId } = useParams<{ vehicleId: string }>();
-  const { vehicleCategories, getCategoryAvailabilityStats, updateBookingDraft } = useAppState();
+  const { vehicleCategories, getCategoryUnitCounts, updatePrivateHireDraft } = useAppState();
   const navigate = useNavigate();
 
   const vehicle = vehicleCategories.find((v) => v.id === vehicleId);
@@ -27,7 +28,7 @@ export const VehicleDetailPage: React.FC = () => {
       <div className="safe-container py-20 text-center">
         <h1 className="font-editorial text-3xl text-[#101C35]">Vehicle Category Not Found</h1>
         <p className="mt-2 text-sm text-[#687386]">
-          Please explore our available Toyota Innova Crysta and 17-Seater Traveller options.
+          Please explore our Toyota Innova Crysta and 17-Seater Traveller options.
         </p>
         <Link
           to="/fleet"
@@ -40,20 +41,17 @@ export const VehicleDetailPage: React.FC = () => {
     );
   }
 
-  const stats = getCategoryAvailabilityStats(vehicle.id);
+  const counts = getCategoryUnitCounts(vehicle.id);
   const currentImg = vehicle.gallery[selectedIndex] || vehicle.gallery[0];
 
-  const handleBookVehicle = () => {
-    updateBookingDraft({
-      vehicleCategoryId: vehicle.id,
-      useIllustrativeQuote: false,
-    });
-    navigate('/book');
+  const handleRequestPrivateQuote = () => {
+    updatePrivateHireDraft({ vehicleCategoryId: vehicle.id });
+    navigate(`/book/private?vehicle=${vehicle.id}`);
   };
 
   const whatsappHref = buildWhatsAppUrl(
     BUSINESS_CONFIG.contact.whatsappNumber,
-    `Hello ${BUSINESS_CONFIG.brand.name}, I would like to enquire about booking the ${vehicle.name} (₹${vehicle.ratePerKm}/km).`
+    `Hello ${BUSINESS_CONFIG.brand.name}, I would like to request a private hire quotation for the ${vehicle.name}.`
   );
 
   return (
@@ -68,7 +66,6 @@ export const VehicleDetailPage: React.FC = () => {
         </Link>
 
         <div className="mt-5 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10">
-          {/* Interactive Gallery */}
           <div className="lg:col-span-7 space-y-3">
             <div className="relative rounded-2xl overflow-hidden border border-[#101C35]/12 bg-white shadow-sm">
               <ResponsiveImage
@@ -101,24 +98,10 @@ export const VehicleDetailPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Vehicle Details & Booking CTA */}
           <div className="lg:col-span-5">
             <div className="rounded-2xl border border-[#101C35]/12 bg-white p-6 sm:p-8 shadow-xs">
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${
-                  stats.available > 0
-                    ? 'bg-[#E9F5EF] text-[#0E6F50]'
-                    : 'bg-amber-100 text-amber-800'
-                }`}
-              >
-                <span
-                  className={`h-2 w-2 rounded-full ${
-                    stats.available > 0 ? 'bg-[#138A64]' : 'bg-amber-500'
-                  }`}
-                />
-                {stats.available > 0
-                  ? `${stats.available} Unit${stats.available > 1 ? 's' : ''} Available in Demo Fleet`
-                  : 'All Units Currently Scheduled — Enquire'}
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E9F5EF] px-3 py-1 text-xs font-bold text-[#0E6F50]">
+                {counts.operational} Operational Fleet Units (Demo)
               </span>
 
               <h1 className="mt-4 font-editorial text-3xl sm:text-4xl text-[#101C35]">
@@ -126,14 +109,12 @@ export const VehicleDetailPage: React.FC = () => {
               </h1>
               <p className="mt-2 text-sm text-[#687386]">{vehicle.tagline}</p>
 
-              <div className="mt-6 flex items-baseline justify-between rounded-xl bg-[#FAFAF7] border border-[#101C35]/10 px-4 py-3.5">
-                <span className="text-xs font-bold uppercase tracking-wider text-[#687386]">
-                  Configured Base Rate
-                </span>
-                <span className="text-2xl font-extrabold text-[#138A64]">
-                  ₹{vehicle.ratePerKm}
-                  <span className="text-xs font-semibold text-[#687386]">/km</span>
-                </span>
+              <div className="mt-5 rounded-xl bg-[#FAFAF7] border border-[#101C35]/10 p-4 text-xs text-[#687386] flex items-start gap-2">
+                <Info className="h-4 w-4 text-[#138A64] shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-bold text-[#101C35]">Custom Itinerary Pricing</p>
+                  <p className="mt-0.5">{vehicle.referenceTariffNote}</p>
+                </div>
               </div>
 
               <div className="mt-5 space-y-3 text-sm">
@@ -164,8 +145,9 @@ export const VehicleDetailPage: React.FC = () => {
 
               <div className="mt-6 border-t border-[#101C35]/10 pt-5">
                 <h2 className="text-xs font-bold uppercase tracking-wider text-[#687386]">
-                  Highlights & Amenities
+                  Highlights &amp; Suitability
                 </h2>
+                <p className="mt-1.5 text-xs text-[#687386]">{vehicle.groupSuitability}</p>
                 <ul className="mt-3 space-y-2 text-xs text-[#18294A]">
                   {vehicle.amenities.map((item) => (
                     <li key={item} className="flex items-center gap-2">
@@ -179,12 +161,20 @@ export const VehicleDetailPage: React.FC = () => {
               <div className="mt-7 hidden lg:flex flex-col gap-3">
                 <button
                   type="button"
-                  onClick={handleBookVehicle}
+                  onClick={handleRequestPrivateQuote}
                   className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#138A64] px-6 text-sm font-bold text-white hover:bg-[#0E6F50] transition-colors cursor-pointer"
                 >
-                  <span>Book {vehicle.shortName} Now</span>
+                  <span>Request Private Quote ({vehicle.shortName})</span>
                   <ArrowRight className="h-4 w-4" />
                 </button>
+                {vehicle.id === 'traveller-17' && (
+                  <Link
+                    to="/book/seats"
+                    className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border border-[#138A64] bg-[#E9F5EF] text-sm font-bold text-[#0E6F50]"
+                  >
+                    <span>Or Book Shared Seats on Scheduled Coach</span>
+                  </Link>
+                )}
                 <a
                   href={whatsappHref}
                   target="_blank"
@@ -200,20 +190,18 @@ export const VehicleDetailPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Mobile Sticky Bottom Booking Action */}
+      {/* Mobile Sticky Bottom Action */}
       <div className="fixed bottom-0 left-0 right-0 z-30 border-t border-[#101C35]/15 bg-white/95 backdrop-blur-md px-4 py-3 flex items-center justify-between gap-3 lg:hidden">
         <div>
           <span className="block text-[11px] font-medium text-[#687386]">{vehicle.shortName}</span>
-          <span className="text-base font-extrabold text-[#101C35]">
-            ₹{vehicle.ratePerKm}/km
-          </span>
+          <span className="text-xs font-extrabold text-[#101C35]">{vehicle.seats} Seats • Private</span>
         </div>
         <button
           type="button"
-          onClick={handleBookVehicle}
+          onClick={handleRequestPrivateQuote}
           className="inline-flex min-h-[46px] flex-1 max-w-[230px] items-center justify-center gap-2 rounded-xl bg-[#138A64] px-5 text-sm font-bold text-white"
         >
-          <span>Book Now</span>
+          <span>Request Trip Quote</span>
           <ArrowRight className="h-4 w-4" />
         </button>
       </div>
