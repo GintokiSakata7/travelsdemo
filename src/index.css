@@ -1,0 +1,81 @@
+@import "tailwindcss";
+
+@theme {
+  --color-navy-950: #0a1224;
+  --color-navy-900: #101c35;
+  --color-navy-800: #18294a;
+  --color-emerald-600: #0e6f50;
+  --color-emerald-500: #138a64;
+  --color-mint-100: #e9f5ef;
+  --color-warm-50: #fafaf7;
+  --color-slate-500: #687386;
+  --color-amber-gold: #d6ac60;
+
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-serif: "DM Serif Display", Georgia, Cambria, "Times New Roman", Times, serif;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+    background-color: #fafaf7;
+    color: #101c35;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    overflow-x: hidden;
+    min-height: 100vh;
+  }
+
+  :focus-visible {
+    outline: 2px solid #138a64;
+    outline-offset: 2px;
+  }
+}
+
+.font-editorial {
+  font-family: var(--font-serif);
+}
+
+/* Prevent horizontal scrollbar bleed on mobile grids */
+.safe-container {
+  width: 100%;
+  max-width: 80rem;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+
+@media (min-width: 640px) {
+  .safe-container {
+    padding-left: 1.5rem;
+    padding-right: 1.5rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .safe-container {
+    padding-left: 2rem;
+    padding-right: 2rem;
+  }
+}
+
+/* Print optimization for generated booking confirmations, receipts, itineraries & trip sheets */
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #101c35 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}

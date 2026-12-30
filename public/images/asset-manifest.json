@@ -1,0 +1,191 @@
+{
+  "assets": [
+    {
+      "path": "/images/hero/indian-highway-ghats-hero.webp",
+      "mobileVariant": "/images/hero/indian-highway-ghats-hero-sm.webp",
+      "width": 1920,
+      "height": 1440,
+      "sizeKB": 550.0,
+      "mobileSizeKB": 64.5,
+      "usage": "Homepage cinematic mountain highway hero backdrop",
+      "source": "Wikimedia Commons - Mountain road through lush green plantations",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/a/a8/Munnar_Road_and_Tea_Plantations.jpg"
+    },
+    {
+      "path": "/images/hero/indian-roadtrip-experience.webp",
+      "mobileVariant": "/images/hero/indian-roadtrip-experience-sm.webp",
+      "width": 1440,
+      "height": 680,
+      "sizeKB": 230.2,
+      "mobileSizeKB": 60.9,
+      "usage": "Homepage Why Travel With Us aerial Indian highway feature photo",
+      "source": "Wikimedia Commons - Drone view of National Highway in India",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/d/d0/Drone_view_of_a_national_highway_in_India.png"
+    },
+    {
+      "path": "/images/fleet/innova-crysta-exterior-front.webp",
+      "mobileVariant": "/images/fleet/innova-crysta-exterior-front-sm.webp",
+      "width": 1400,
+      "height": 913,
+      "sizeKB": 165.7,
+      "mobileSizeKB": 45.6,
+      "usage": "Toyota Innova Crysta 2.4 Z Indian variant front three-quarter view",
+      "source": "Wikimedia Commons - Toyota Innova Crysta 2.4 Z front right",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/8/87/Toyota_Innova_Crysta_2.4_Z_front_right.jpg"
+    },
+    {
+      "path": "/images/fleet/innova-crysta-exterior-rear.webp",
+      "mobileVariant": "/images/fleet/innova-crysta-exterior-rear-sm.webp",
+      "width": 1280,
+      "height": 720,
+      "sizeKB": 109.7,
+      "mobileSizeKB": 38.4,
+      "usage": "Toyota Innova Crysta 2.4 Z Indian variant rear three-quarter view",
+      "source": "Wikimedia Commons - Toyota Innova Crysta 2.4 Z rear left",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/0/0a/Toyota_Innova_Crysta_2.4_Z_rear_left.jpg"
+    },
+    {
+      "path": "/images/fleet/innova-crysta-cabin-interior.webp",
+      "mobileVariant": "/images/fleet/innova-crysta-cabin-interior-sm.webp",
+      "width": 1280,
+      "height": 720,
+      "sizeKB": 60.8,
+      "mobileSizeKB": 24.3,
+      "usage": "Toyota Innova Crysta interior cabin photo",
+      "source": "Wikimedia Commons - Toyota Innova GUN142R interior",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/0/0e/2015_Toyota_Kijang_Innova_%28GUN142R%29_2.4_Q_AT_%282015-12-05%29_interior_view.jpg"
+    },
+    {
+      "path": "/images/fleet/traveller-17-exterior-luxury.webp",
+      "mobileVariant": "/images/fleet/traveller-17-exterior-luxury-sm.webp",
+      "width": 1400,
+      "height": 977,
+      "sizeKB": 203.7,
+      "mobileSizeKB": 59.2,
+      "usage": "17-Seater Force Traveller Luxury primary exterior photograph",
+      "source": "Wikimedia Commons - Force Traveller Luxury",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/4/43/Force_Traveller_Luxury.jpg"
+    },
+    {
+      "path": "/images/fleet/traveller-17-highway-tour.webp",
+      "mobileVariant": "/images/fleet/traveller-17-highway-tour-sm.webp",
+      "width": 1280,
+      "height": 960,
+      "sizeKB": 131.6,
+      "mobileSizeKB": 43.7,
+      "usage": "Force Traveller cruising scenic mountain highway",
+      "source": "Wikimedia Commons - Force Traveller on Highway",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/6/61/Force_Traveller%2C_Leh-Manali_Highway.jpg"
+    },
+    {
+      "path": "/images/fleet/traveller-17-cabin-seats.webp",
+      "mobileVariant": "/images/fleet/traveller-17-cabin-seats-sm.webp",
+      "width": 1280,
+      "height": 853,
+      "sizeKB": 54.3,
+      "mobileSizeKB": 20.5,
+      "usage": "Touring coach reclining pushback passenger cabin seats",
+      "source": "Wikimedia Commons - Touring coach interior reclining seats",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/5/5f/Brno%2C_Autotec_2010%2C_Irisbus_Magelys%2C_detail_interi%C3%A9ru.JPG"
+    },
+    {
+      "path": "/images/destinations/tirupati-tirumala-hills.webp",
+      "mobileVariant": "/images/destinations/tirupati-tirumala-hills-sm.webp",
+      "width": 1400,
+      "height": 933,
+      "sizeKB": 250.8,
+      "mobileSizeKB": 65.9,
+      "usage": "Tirupati Tirumala Venkateswara temple & hills gallery",
+      "source": "Wikimedia Commons - Tirumala Venkateswara Temple",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/4/4e/Tirumala_090615.jpg"
+    },
+    {
+      "path": "/images/destinations/tirupati-ghat-road.webp",
+      "mobileVariant": "/images/destinations/tirupati-ghat-road-sm.webp",
+      "width": 1400,
+      "height": 1050,
+      "sizeKB": 295.7,
+      "mobileSizeKB": 73.6,
+      "usage": "Tirumala ghat road ascent for Tirupati/Sabarimala package",
+      "source": "Wikimedia Commons - Tirumala Ghat Road",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/d/d8/Tirumala_Ghat_Road.jpg"
+    },
+    {
+      "path": "/images/destinations/sabarimala-misty-forest.webp",
+      "mobileVariant": "/images/destinations/sabarimala-misty-forest-sm.webp",
+      "width": 1400,
+      "height": 1050,
+      "sizeKB": 463.3,
+      "mobileSizeKB": 120.9,
+      "usage": "Sabarimala Western Ghats forest hills destination highlight",
+      "source": "Wikimedia Commons - Periyar forest around Sabarimala",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/4/4d/Dense_forest_of_the_Periyar_tiger_reserve_around_the_Sabarimala_temple.jpg"
+    },
+    {
+      "path": "/images/destinations/goa-golden-coast.webp",
+      "mobileVariant": "/images/destinations/goa-golden-coast-sm.webp",
+      "width": 1400,
+      "height": 933,
+      "sizeKB": 130.4,
+      "mobileSizeKB": 31.9,
+      "usage": "Goa coastal bay destination hero & package showcase",
+      "source": "Wikimedia Commons - Cola Beach Bay, South Goa",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/6/6e/Cola_Beach_Bay_South_Goa_Jan19_DSC06186.jpg"
+    },
+    {
+      "path": "/images/destinations/goa-palms-chapora.webp",
+      "mobileVariant": "/images/destinations/goa-palms-chapora-sm.webp",
+      "width": 1280,
+      "height": 853,
+      "sizeKB": 247.2,
+      "mobileSizeKB": 69.2,
+      "usage": "Goa Vagator coastal palms gallery photo",
+      "source": "Wikimedia Commons - Vagator Beach Palms, Goa",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/7/7d/Vagator_Beach%2C_Goa%2C_India%2C_Palms.jpg"
+    },
+    {
+      "path": "/images/destinations/araku-valley-hills.webp",
+      "mobileVariant": "/images/destinations/araku-valley-hills-sm.webp",
+      "width": 1400,
+      "height": 927,
+      "sizeKB": 265.0,
+      "mobileSizeKB": 60.6,
+      "usage": "Araku Valley cloudscape & Eastern Ghats destination highlight",
+      "source": "Wikimedia Commons - Clouds over Eastern Ghats / Araku corridor",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/2/2b/Clouds_over_Vizag_13.jpg"
+    },
+    {
+      "path": "/images/destinations/araku-coffee-plantations.webp",
+      "mobileVariant": "/images/destinations/araku-coffee-plantations-sm.webp",
+      "width": 1280,
+      "height": 1094,
+      "sizeKB": 312.0,
+      "mobileSizeKB": 100.1,
+      "usage": "Araku Valley panoramic green hillsides gallery photo",
+      "source": "Wikimedia Commons - Araku green valley",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/3/32/Araku_green_Valley.jpg"
+    },
+    {
+      "path": "/images/experiences/fare-road-journey.webp",
+      "mobileVariant": "/images/experiences/fare-road-journey-sm.webp",
+      "width": 1400,
+      "height": 933,
+      "sizeKB": 111.4,
+      "mobileSizeKB": 26.8,
+      "usage": "Fare Calculator preview scenic Western Ghats road",
+      "source": "Wikimedia Commons - Western Ghats winding road India",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/4/4a/Rural_roads_of_India_Munnar_Kerala_Western_Ghats_May_2014.png"
+    },
+    {
+      "path": "/images/experiences/qr-highway-support.webp",
+      "mobileVariant": "/images/experiences/qr-highway-support-sm.webp",
+      "width": 1280,
+      "height": 960,
+      "sizeKB": 112.0,
+      "mobileSizeKB": 39.4,
+      "usage": "QR & digital travel support section atmosphere",
+      "source": "Wikimedia Commons - Indian National Highway",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/5/54/A_North_Indian_National_Highway.jpg"
+    }
+  ]
+}
