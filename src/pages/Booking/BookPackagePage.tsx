@@ -6,14 +6,15 @@ import {
   CarFront,
   CheckCircle2,
   Compass,
-  Info,
   MapPin,
   Ticket,
   User,
+  Users,
 } from 'lucide-react';
 import { BookingModeHeader } from '../../components/booking/BookingModeHeader';
+import { ResponsiveImage } from '../../components/common/ResponsiveImage';
 import { useAppState } from '../../hooks/useAppState';
-import { TOUR_PACKAGES } from '../../data/packages';
+import { DESTINATION_HIGHLIGHTS, TOUR_PACKAGES } from '../../data/packages';
 import type { PackageBookingMode } from '../../types';
 import { formatDisplayDate, formatDisplayTime, formatINR, getTodayIsoDate } from '../../utils/formatters';
 
@@ -37,14 +38,24 @@ export const BookPackagePage: React.FC = () => {
   React.useEffect(() => {
     const patch: Partial<typeof packageDraft> = {};
     if (pkgParam === 'tirupati-sabarimala' || pkgParam === 'goa-araku') patch.packageId = pkgParam;
-    if (destParam) patch.destination = destParam;
+    if (destParam) {
+      patch.destination = destParam;
+      const key = destParam.toLowerCase().split(' ')[0];
+      const match = departures.find(
+        (d) =>
+          d.status !== 'Cancelled (Demo)' &&
+          d.status !== 'Departed (Demo)' &&
+          d.destination.toLowerCase().includes(key)
+      );
+      if (match) patch.departureId = match.id;
+    }
     if (modeParam === 'shared-departure' || modeParam === 'private-hire' || modeParam === 'enquiry-only') {
       patch.bookingMode = modeParam;
     }
     if (Object.keys(patch).length > 0) {
       updatePackageDraft(patch);
     }
-  }, [pkgParam, destParam, modeParam, updatePackageDraft]);
+  }, [pkgParam, destParam, modeParam, departures, updatePackageDraft]);
 
   const [error, setError] = useState<string | null>(null);
 
@@ -53,14 +64,24 @@ export const BookPackagePage: React.FC = () => {
     [packageDraft.packageId]
   );
 
+  const activeDestinationHighlight = useMemo(
+    () =>
+      DESTINATION_HIGHLIGHTS.find(
+        (d) => d.name.toLowerCase() === packageDraft.destination.toLowerCase()
+      ) || DESTINATION_HIGHLIGHTS[0],
+    [packageDraft.destination]
+  );
+
   const matchingDepartures = useMemo(() => {
     const destKey = packageDraft.destination.toLowerCase().split(' ')[0];
-    return departures.filter(
-      (d) =>
-        d.status !== 'Cancelled (Demo)' &&
-        d.status !== 'Departed (Demo)' &&
-        (d.destination.toLowerCase().includes(destKey) || d.packageId === activePackage.id)
+    const open = departures.filter(
+      (d) => d.status !== 'Cancelled (Demo)' && d.status !== 'Departed (Demo)'
     );
+    const exactDest = open.filter((d) => d.destination.toLowerCase().includes(destKey));
+    const pkgFallback = open.filter(
+      (d) => !d.destination.toLowerCase().includes(destKey) && d.packageId === activePackage.id
+    );
+    return [...exactDest, ...pkgFallback];
   }, [departures, packageDraft.destination, activePackage.id]);
 
   const selectedDeparture = useMemo(
@@ -73,6 +94,26 @@ export const BookPackagePage: React.FC = () => {
   const selectedDepAvail = selectedDeparture
     ? getDepartureAvailability(selectedDeparture.id)
     : { capacity: 0, reservedSeats: 0, availableSeats: 0 };
+
+  const handleSelectDestinationTile = (
+    destName: string,
+    pkgId: 'tirupati-sabarimala' | 'goa-araku'
+  ) => {
+    const targetPkg = TOUR_PACKAGES.find((p) => p.id === pkgId);
+    const key = destName.toLowerCase().split(' ')[0];
+    const match = departures.find(
+      (d) =>
+        d.status !== 'Cancelled (Demo)' &&
+        d.status !== 'Departed (Demo)' &&
+        d.destination.toLowerCase().includes(key)
+    );
+    updatePackageDraft({
+      packageId: pkgId,
+      destination: destName,
+      vehicleCategoryId: targetPkg?.recommendedVehicleId || packageDraft.vehicleCategoryId,
+      ...(match ? { departureId: match.id } : {}),
+    });
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -87,11 +128,13 @@ export const BookPackagePage: React.FC = () => {
 
     if (packageDraft.bookingMode === 'shared-departure') {
       if (!selectedDeparture) {
-        setError('No scheduled departure is selected. Switch to Private Hire or Enquiry mode.');
+        setError('No scheduled departure is selected. Switch to Private Vehicle Quote or Enquiry.');
         return;
       }
       if (packageDraft.seats > selectedDepAvail.availableSeats) {
-        setError(`Only ${selectedDepAvail.availableSeats} seat(s) remain on ${selectedDeparture.code}.`);
+        setError(
+          `Only ${selectedDepAvail.availableSeats} seat(s) remain on ${selectedDeparture.code}.`
+        );
         return;
       }
     }
@@ -114,93 +157,82 @@ export const BookPackagePage: React.FC = () => {
     <div className="bg-[#FAFAF7] min-h-screen pb-24">
       <BookingModeHeader
         activeMode="package"
-        title="Customize Your Package Journey"
-        subtitle="Select an individual destination, then choose between scheduled group seats or an exclusive private vehicle quote."
+        title="Book a Destination Package"
+        subtitle="Pick your destination directly, then choose scheduled coach seats or a private vehicle quote."
       />
 
-      <div className="safe-container mt-6 sm:mt-8 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+      <div className="safe-container mt-6 sm:mt-8 grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-8 items-start">
         <form
           onSubmit={handleSubmit}
-          className="lg:col-span-8 rounded-2xl border border-[#101C35]/12 bg-white p-6 sm:p-8 shadow-xs space-y-6"
+          className="lg:col-span-8 rounded-2xl border border-[#101C35]/10 bg-white p-5 sm:p-8 shadow-xs space-y-6"
         >
-          {/* 1. Package & Specific Destination */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label
-                htmlFor="pkg-select"
-                className="block text-xs font-bold uppercase tracking-wider text-[#687386] mb-1.5"
-              >
-                Package Category
-              </label>
-              <select
-                id="pkg-select"
-                value={packageDraft.packageId}
-                onChange={(e) => {
-                  const nextId = e.target.value as 'tirupati-sabarimala' | 'goa-araku';
-                  const nextPkg = TOUR_PACKAGES.find((p) => p.id === nextId)!;
-                  updatePackageDraft({
-                    packageId: nextId,
-                    destination: nextPkg.destinations[0],
-                    vehicleCategoryId: nextPkg.recommendedVehicleId,
-                  });
-                }}
-                className="h-12 w-full rounded-xl border border-[#101C35]/15 bg-[#FAFAF7] px-3.5 text-sm font-semibold"
-              >
-                {TOUR_PACKAGES.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.title} ({formatINR(p.configuredAmount)} {p.pricingBasis})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <span className="block text-xs font-bold uppercase tracking-wider text-[#687386] mb-1.5">
-                Individual Destination
-              </span>
-              <div className="flex gap-2">
-                {activePackage.destinations.map((d) => (
+          {/* 1. Direct Visual 4-Destination Selector */}
+          <div>
+            <span className="block text-xs font-semibold text-[#525D70] mb-2.5">
+              1. Select destination
+            </span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {DESTINATION_HIGHLIGHTS.map((dest) => {
+                const pkg = TOUR_PACKAGES.find((p) => p.id === dest.packageId)!;
+                const active =
+                  packageDraft.destination.toLowerCase() === dest.name.toLowerCase();
+                return (
                   <button
-                    key={d}
+                    key={dest.id}
                     type="button"
-                    onClick={() => updatePackageDraft({ destination: d })}
-                    className={`flex-1 min-h-[48px] rounded-xl border text-xs sm:text-sm font-bold cursor-pointer transition-colors ${
-                      packageDraft.destination === d
-                        ? 'border-[#138A64] bg-[#138A64] text-white'
-                        : 'border-[#101C35]/15 bg-[#FAFAF7] text-[#101C35]'
+                    onClick={() => handleSelectDestinationTile(dest.name, dest.packageId)}
+                    className={`rounded-2xl p-3 text-left flex items-center gap-3.5 transition-all cursor-pointer ${
+                      active
+                        ? 'ring-2 ring-[#138A64] bg-[#E9F5EF]/40 shadow-xs'
+                        : 'border border-[#101C35]/10 bg-[#FAFAF7] hover:border-[#101C35]/25'
                     }`}
                   >
-                    {d}
+                    <div className="h-14 w-16 shrink-0 overflow-hidden rounded-xl">
+                      <img
+                        src={dest.image}
+                        alt={dest.imageAlt}
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <p className="font-bold text-sm text-[#101C35] truncate">{dest.name}</p>
+                        <span className="text-xs font-bold text-[#138A64] shrink-0">
+                          From {formatINR(pkg.configuredAmount)}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[#687386] truncate mt-0.5">{dest.region}</p>
+                    </div>
                   </button>
-                ))}
-              </div>
+                );
+              })}
             </div>
           </div>
 
-          {/* 2. Booking Mode */}
+          {/* 2. Travel Mode Selector */}
           <div>
-            <span className="block text-xs font-bold uppercase tracking-wider text-[#687386] mb-2">
-              How Do You Want to Travel to {packageDraft.destination}?
+            <span className="block text-xs font-semibold text-[#525D70] mb-2.5">
+              2. How do you want to travel to {packageDraft.destination}?
             </span>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               {[
                 {
                   id: 'shared-departure' as PackageBookingMode,
                   icon: Ticket,
                   title: 'Scheduled Group Seats',
-                  sub: 'Join listed group departure & pay per seat',
+                  sub: 'Join group coach per seat',
                 },
                 {
                   id: 'private-hire' as PackageBookingMode,
                   icon: CarFront,
                   title: 'Private Vehicle Quote',
-                  sub: 'Exclusive Innova or Traveller quotation',
+                  sub: 'Exclusive Innova / Traveller',
                 },
                 {
                   id: 'enquiry-only' as PackageBookingMode,
                   icon: Compass,
                   title: 'Enquire Availability',
-                  sub: 'Confirm dates & pricing basis with desk',
+                  sub: 'Plan custom dates & stay',
                 },
               ].map((m) => {
                 const Icon = m.icon;
@@ -210,42 +242,50 @@ export const BookPackagePage: React.FC = () => {
                     key={m.id}
                     type="button"
                     onClick={() => updatePackageDraft({ bookingMode: m.id })}
-                    className={`rounded-xl border-2 p-4 text-left cursor-pointer transition-all ${
+                    className={`rounded-2xl p-3.5 text-left cursor-pointer transition-all ${
                       active
-                        ? 'border-[#138A64] bg-[#E9F5EF]/60'
-                        : 'border-[#101C35]/12 bg-[#FAFAF7] hover:border-[#101C35]/30'
+                        ? 'bg-[#101C35] text-white shadow-xs'
+                        : 'border border-[#101C35]/10 bg-[#FAFAF7] text-[#101C35] hover:border-[#101C35]/25'
                     }`}
                   >
-                    <Icon className="h-4.5 w-4.5 text-[#138A64]" />
-                    <p className="mt-2 text-xs sm:text-sm font-bold text-[#101C35]">{m.title}</p>
-                    <p className="mt-1 text-[11px] text-[#687386]">{m.sub}</p>
+                    <Icon
+                      className={`h-4 w-4 ${active ? 'text-[#D6AC60]' : 'text-[#138A64]'}`}
+                    />
+                    <p className="mt-2 text-xs font-bold">{m.title}</p>
+                    <p
+                      className={`mt-0.5 text-[11px] ${
+                        active ? 'text-white/75' : 'text-[#687386]'
+                      }`}
+                    >
+                      {m.sub}
+                    </p>
                   </button>
                 );
               })}
             </div>
           </div>
 
-          {/* 3A. Mode: Scheduled Group Departure */}
+          {/* 3A. Shared Departure Picker */}
           {packageDraft.bookingMode === 'shared-departure' && (
-            <div className="rounded-xl border border-[#101C35]/12 bg-[#FAFAF7] p-4 sm:p-5 space-y-4">
-              <h2 className="text-sm font-bold text-[#101C35]">
-                Available Group Departures for {packageDraft.destination} (Demo)
-              </h2>
+            <div className="space-y-3">
+              <span className="block text-xs font-semibold text-[#525D70]">
+                3. Pick matching group departure
+              </span>
 
               {matchingDepartures.length === 0 ? (
-                <div className="text-xs text-[#687386] space-y-2">
-                  <p>No scheduled group departures currently listed for {packageDraft.destination}.</p>
+                <div className="rounded-xl border border-dashed border-[#101C35]/15 bg-[#FAFAF7] p-4 text-xs text-[#687386]">
+                  <p>No scheduled coach departs directly for {packageDraft.destination} right now.</p>
                   <button
                     type="button"
                     onClick={() => updatePackageDraft({ bookingMode: 'enquiry-only' })}
-                    className="font-bold text-[#138A64] underline cursor-pointer"
+                    className="mt-2 font-bold text-[#138A64] underline cursor-pointer"
                   >
-                    Switch to Request Availability / Enquiry →
+                    Switch to Enquire Availability →
                   </button>
                 </div>
               ) : (
                 <>
-                  <div className="space-y-2.5">
+                  <div className="space-y-2">
                     {matchingDepartures.map((dep) => {
                       const avail = getDepartureAvailability(dep.id);
                       const isSel = selectedDeparture?.id === dep.id;
@@ -254,17 +294,17 @@ export const BookPackagePage: React.FC = () => {
                           key={dep.id}
                           type="button"
                           onClick={() => updatePackageDraft({ departureId: dep.id })}
-                          className={`w-full rounded-xl border p-3.5 text-left flex flex-wrap items-center justify-between gap-3 cursor-pointer ${
+                          className={`w-full rounded-xl p-3.5 text-left flex flex-wrap items-center justify-between gap-3 cursor-pointer transition-all ${
                             isSel
-                              ? 'border-[#138A64] bg-white shadow-2xs'
-                              : 'border-[#101C35]/12 bg-white/60'
+                              ? 'ring-2 ring-[#138A64] bg-[#E9F5EF]/30'
+                              : 'border border-[#101C35]/10 bg-[#FAFAF7]'
                           }`}
                         >
                           <div>
                             <p className="text-xs font-bold text-[#101C35]">
                               {dep.origin} → {dep.destination} ({dep.code})
                             </p>
-                            <p className="text-[11px] text-[#687386]">
+                            <p className="text-[11px] text-[#687386] mt-0.5">
                               {formatDisplayDate(dep.departureDate)} at{' '}
                               {formatDisplayTime(dep.departureTime)} • {avail.availableSeats} of{' '}
                               {dep.capacity} seats left
@@ -279,19 +319,19 @@ export const BookPackagePage: React.FC = () => {
                   </div>
 
                   {selectedDeparture && (
-                    <div>
-                      <label
-                        htmlFor="pkg-seats"
-                        className="block text-xs font-bold uppercase tracking-wider text-[#687386] mb-1.5"
-                      >
-                        Number of Seats ({selectedDepAvail.availableSeats} Available)
+                    <div className="rounded-xl border border-[#101C35]/12 px-4 py-3 flex items-center justify-between gap-3">
+                      <label htmlFor="pkg-seats" className="text-xs font-semibold text-[#525D70]">
+                        Seats to reserve ({selectedDepAvail.availableSeats} open)
                       </label>
                       <select
                         id="pkg-seats"
                         disabled={selectedDepAvail.availableSeats === 0}
-                        value={Math.min(Math.max(1, selectedDepAvail.availableSeats), packageDraft.seats)}
+                        value={Math.min(
+                          Math.max(1, selectedDepAvail.availableSeats),
+                          packageDraft.seats
+                        )}
                         onChange={(e) => updatePackageDraft({ seats: Number(e.target.value) })}
-                        className="h-11 w-full sm:w-64 rounded-xl border border-[#101C35]/15 bg-white px-3 text-sm font-bold"
+                        className="text-sm font-bold text-[#101C35] bg-transparent focus:outline-none"
                       >
                         {Array.from(
                           { length: Math.max(1, selectedDepAvail.availableSeats) },
@@ -309,33 +349,31 @@ export const BookPackagePage: React.FC = () => {
             </div>
           )}
 
-          {/* 3B. Mode: Private Hire or Enquiry */}
+          {/* 3B. Private / Enquiry Clean Grouped Inputs */}
           {packageDraft.bookingMode !== 'shared-departure' && (
-            <div className="rounded-xl border border-[#101C35]/12 bg-[#FAFAF7] p-4 sm:p-5 space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label
-                    htmlFor="pkg-pickup"
-                    className="block text-xs font-bold uppercase tracking-wider text-[#687386] mb-1"
-                  >
-                    Pickup City
+            <div className="space-y-3">
+              <span className="block text-xs font-semibold text-[#525D70]">
+                3. Travel details &amp; vehicle preference
+              </span>
+
+              <div className="rounded-2xl border border-[#101C35]/12 divide-y sm:divide-y-0 sm:divide-x divide-[#101C35]/10 grid grid-cols-1 sm:grid-cols-2 overflow-hidden">
+                <div className="px-4 py-3">
+                  <label htmlFor="pkg-pickup" className="block text-xs font-semibold text-[#525D70]">
+                    Pickup city
                   </label>
-                  <div className="relative">
-                    <MapPin className="h-4 w-4 text-[#138A64] absolute left-3 top-1/2 -translate-y-1/2" />
+                  <div className="mt-1 flex items-center gap-2">
+                    <MapPin className="h-4 w-4 text-[#138A64] shrink-0" />
                     <input
                       id="pkg-pickup"
                       value={packageDraft.pickup}
                       onChange={(e) => updatePackageDraft({ pickup: e.target.value })}
-                      className="h-11 w-full rounded-xl border border-[#101C35]/15 bg-white pl-9 pr-3 text-sm"
+                      className="w-full text-sm font-medium text-[#101C35] focus:outline-none"
                     />
                   </div>
                 </div>
-                <div>
-                  <label
-                    htmlFor="pkg-veh"
-                    className="block text-xs font-bold uppercase tracking-wider text-[#687386] mb-1"
-                  >
-                    Preferred Vehicle Category
+                <div className="px-4 py-3">
+                  <label htmlFor="pkg-veh" className="block text-xs font-semibold text-[#525D70]">
+                    Preferred vehicle
                   </label>
                   <select
                     id="pkg-veh"
@@ -345,65 +383,56 @@ export const BookPackagePage: React.FC = () => {
                         vehicleCategoryId: e.target.value as 'innova-crysta' | 'traveller-17',
                       })
                     }
-                    className="h-11 w-full rounded-xl border border-[#101C35]/15 bg-white px-3 text-sm"
+                    className="mt-1 w-full bg-transparent text-sm font-medium text-[#101C35] focus:outline-none"
                   >
-                    {vehicleCategories.map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.name} ({v.seats} Seats)
+                    {vehicleCategories.map((vc) => (
+                      <option key={vc.id} value={vc.id}>
+                        {vc.name} ({vc.seats} Seats)
                       </option>
                     ))}
                   </select>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div>
-                  <label
-                    htmlFor="pkg-date"
-                    className="block text-xs font-bold uppercase tracking-wider text-[#687386] mb-1"
-                  >
-                    Preferred Date
-                  </label>
-                  <div className="relative">
-                    <Calendar className="h-4 w-4 text-[#687386] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      id="pkg-date"
-                      type="date"
-                      min={getTodayIsoDate(0)}
-                      value={packageDraft.travelDate}
-                      onChange={(e) => updatePackageDraft({ travelDate: e.target.value })}
-                      className="h-11 w-full rounded-xl border border-[#101C35]/15 bg-white pl-9 pr-3 text-sm"
-                    />
-                  </div>
-                </div>
-                <div>
-                  <label
-                    htmlFor="pkg-return"
-                    className="block text-xs font-bold uppercase tracking-wider text-[#687386] mb-1"
-                  >
-                    Return Date
+              <div className="rounded-2xl border border-[#101C35]/12 divide-y sm:divide-y-0 sm:divide-x divide-[#101C35]/10 grid grid-cols-1 sm:grid-cols-3 overflow-hidden">
+                <div className="px-4 py-3">
+                  <label htmlFor="pkg-date" className="flex items-center gap-1.5 text-xs font-semibold text-[#525D70]">
+                    <Calendar className="h-3.5 w-3.5 text-[#138A64]" />
+                    <span>Start date</span>
                   </label>
                   <input
-                    id="pkg-return"
+                    id="pkg-date"
                     type="date"
-                    min={packageDraft.travelDate || getTodayIsoDate(0)}
-                    value={packageDraft.returnDate}
-                    onChange={(e) => updatePackageDraft({ returnDate: e.target.value })}
-                    className="h-11 w-full rounded-xl border border-[#101C35]/15 bg-white px-3 text-sm"
+                    min={getTodayIsoDate(0)}
+                    value={packageDraft.travelDate}
+                    onChange={(e) => updatePackageDraft({ travelDate: e.target.value })}
+                    className="mt-1 w-full text-sm font-medium text-[#101C35] focus:outline-none"
                   />
                 </div>
-                <div>
-                  <label
-                    htmlFor="pkg-pax"
-                    className="block text-xs font-bold uppercase tracking-wider text-[#687386] mb-1"
-                  >
-                    Passengers
+                <div className="px-4 py-3">
+                  <label htmlFor="pkg-ret" className="flex items-center gap-1.5 text-xs font-semibold text-[#525D70]">
+                    <Calendar className="h-3.5 w-3.5 text-[#138A64]" />
+                    <span>Return date</span>
+                  </label>
+                  <input
+                    id="pkg-ret"
+                    type="date"
+                    min={packageDraft.travelDate}
+                    value={packageDraft.returnDate}
+                    onChange={(e) => updatePackageDraft({ returnDate: e.target.value })}
+                    className="mt-1 w-full text-sm font-medium text-[#101C35] focus:outline-none"
+                  />
+                </div>
+                <div className="px-4 py-3">
+                  <label htmlFor="pkg-pax" className="flex items-center gap-1.5 text-xs font-semibold text-[#525D70]">
+                    <Users className="h-3.5 w-3.5 text-[#138A64]" />
+                    <span>Passengers</span>
                   </label>
                   <select
                     id="pkg-pax"
                     value={packageDraft.passengers}
                     onChange={(e) => updatePackageDraft({ passengers: Number(e.target.value) })}
-                    className="h-11 w-full rounded-xl border border-[#101C35]/15 bg-white px-3 text-sm"
+                    className="mt-1 w-full bg-transparent text-sm font-medium text-[#101C35] focus:outline-none"
                   >
                     {Array.from({ length: 17 }, (_, i) => i + 1).map((n) => (
                       <option key={n} value={n}>
@@ -416,59 +445,56 @@ export const BookPackagePage: React.FC = () => {
             </div>
           )}
 
-          {/* 4. Customer Details */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label
-                htmlFor="pkg-name"
-                className="block text-xs font-bold uppercase tracking-wider text-[#687386] mb-1.5"
-              >
-                Full Name *
-              </label>
-              <div className="relative">
-                <User className="h-4 w-4 text-[#687386] absolute left-3 top-1/2 -translate-y-1/2" />
+          {/* 4. Contact Fields */}
+          <div className="space-y-3">
+            <span className="block text-xs font-semibold text-[#525D70]">
+              {packageDraft.bookingMode === 'shared-departure' ? '4.' : '4.'} Your contact details
+            </span>
+
+            <div className="rounded-2xl border border-[#101C35]/12 divide-y sm:divide-y-0 sm:divide-x divide-[#101C35]/10 grid grid-cols-1 sm:grid-cols-2 overflow-hidden">
+              <div className="px-4 py-3">
+                <label htmlFor="pkg-name" className="block text-xs font-semibold text-[#525D70]">
+                  Full name *
+                </label>
+                <div className="mt-1 flex items-center gap-2">
+                  <User className="h-4 w-4 text-[#687386] shrink-0" />
+                  <input
+                    id="pkg-name"
+                    value={packageDraft.customerName}
+                    onChange={(e) => updatePackageDraft({ customerName: e.target.value })}
+                    placeholder="Full name"
+                    className="w-full text-sm font-medium text-[#101C35] focus:outline-none"
+                  />
+                </div>
+              </div>
+              <div className="px-4 py-3">
+                <label htmlFor="pkg-phone" className="block text-xs font-semibold text-[#525D70]">
+                  Mobile number *
+                </label>
                 <input
-                  id="pkg-name"
-                  value={packageDraft.customerName}
-                  onChange={(e) => updatePackageDraft({ customerName: e.target.value })}
-                  placeholder="Full name"
-                  className="h-12 w-full rounded-xl border border-[#101C35]/15 bg-[#FAFAF7] pl-9 pr-3 text-sm"
+                  id="pkg-phone"
+                  type="tel"
+                  value={packageDraft.customerPhone}
+                  onChange={(e) => updatePackageDraft({ customerPhone: e.target.value })}
+                  placeholder="10-digit mobile number"
+                  className="mt-1 w-full text-sm font-medium text-[#101C35] focus:outline-none"
                 />
               </div>
             </div>
-            <div>
-              <label
-                htmlFor="pkg-phone"
-                className="block text-xs font-bold uppercase tracking-wider text-[#687386] mb-1.5"
-              >
-                Mobile Number *
+
+            <div className="rounded-2xl border border-[#101C35]/12 px-4 py-3">
+              <label htmlFor="pkg-notes" className="block text-xs font-semibold text-[#525D70]">
+                Itinerary notes (optional)
               </label>
               <input
-                id="pkg-phone"
-                type="tel"
-                value={packageDraft.customerPhone}
-                onChange={(e) => updatePackageDraft({ customerPhone: e.target.value })}
-                placeholder="10-digit mobile number"
-                className="h-12 w-full rounded-xl border border-[#101C35]/15 bg-[#FAFAF7] px-3.5 text-sm"
+                id="pkg-notes"
+                type="text"
+                value={packageDraft.specialInstructions}
+                onChange={(e) => updatePackageDraft({ specialInstructions: e.target.value })}
+                placeholder="Preferred dates, pickup point, or darshan/sightseeing questions"
+                className="mt-1 w-full text-sm text-[#101C35] focus:outline-none"
               />
             </div>
-          </div>
-
-          <div>
-            <label
-              htmlFor="pkg-notes"
-              className="block text-xs font-bold uppercase tracking-wider text-[#687386] mb-1.5"
-            >
-              Notes / Itinerary Requests (Optional)
-            </label>
-            <textarea
-              id="pkg-notes"
-              rows={2}
-              value={packageDraft.specialInstructions}
-              onChange={(e) => updatePackageDraft({ specialInstructions: e.target.value })}
-              placeholder="Preferred dates, pickup location, or group requirements..."
-              className="w-full rounded-xl border border-[#101C35]/15 bg-[#FAFAF7] p-3 text-sm"
-            />
           </div>
 
           {error && (
@@ -483,7 +509,7 @@ export const BookPackagePage: React.FC = () => {
 
           <button
             type="submit"
-            className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-[#138A64] px-7 text-sm font-bold text-white hover:bg-[#0E6F50] cursor-pointer"
+            className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-[#138A64] px-7 text-sm font-bold text-white hover:bg-[#0E6F50] cursor-pointer shadow-sm"
           >
             <CheckCircle2 className="h-4.5 w-4.5" />
             <span>
@@ -494,47 +520,58 @@ export const BookPackagePage: React.FC = () => {
           </button>
         </form>
 
-        {/* Right Package Pricing Basis Panel */}
+        {/* Visual Editorial Destination Card */}
         <aside className="lg:col-span-4 lg:sticky lg:top-24">
-          <div className="rounded-2xl bg-[#101C35] text-white p-6 shadow-xl space-y-4">
-            <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#D6AC60]">
-              Package Summary
-            </span>
-            <div>
-              <h3 className="font-editorial text-2xl">{packageDraft.destination}</h3>
-              <p className="text-xs text-white/70 mt-0.5">{activePackage.title} Category</p>
-            </div>
-
-            <div className="rounded-xl bg-[#18294A] p-4 border border-white/10">
-              <span className="text-[11px] text-white/65 block">{activePackage.pricingBasis}</span>
-              <span className="text-2xl font-extrabold text-[#E9F5EF]">
-                {formatINR(activePackage.configuredAmount)}
-              </span>
-              <p className="mt-2 text-[11px] text-white/75 leading-relaxed">
-                {activePackage.priceBasisNote}
-              </p>
-            </div>
-
-            {packageDraft.bookingMode === 'shared-departure' && selectedDeparture && (
-              <div className="rounded-xl bg-[#0A1224]/70 p-4 border border-white/10 text-xs space-y-1.5">
-                <span className="text-white/65 block">Selected Group Departure Total</span>
-                <span className="text-2xl font-extrabold text-white block">
-                  {formatINR(packageDraft.seats * selectedDeparture.farePerSeat)}
+          <div className="rounded-2xl border border-[#101C35]/12 bg-white overflow-hidden shadow-sm">
+            <div className="relative">
+              <ResponsiveImage
+                src={activeDestinationHighlight.image}
+                alt={activeDestinationHighlight.imageAlt}
+                aspectClassName="aspect-[16/10]"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#101C35]/85 via-transparent to-transparent" />
+              <div className="absolute bottom-3 left-4 right-4 text-white">
+                <span className="text-[11px] font-semibold text-[#D6AC60] uppercase tracking-wider">
+                  {activeDestinationHighlight.region}
                 </span>
-                <span className="text-[#E9F5EF] block">
-                  {packageDraft.seats} seat(s) × {formatINR(selectedDeparture.farePerSeat)} (
-                  {selectedDeparture.code})
-                </span>
+                <h3 className="font-editorial text-2xl">{packageDraft.destination}</h3>
               </div>
-            )}
+            </div>
 
-            <p className="text-[11px] text-white/65 flex items-start gap-1.5">
-              <Info className="h-3.5 w-3.5 shrink-0 mt-0.5 text-[#D6AC60]" />
-              <span>
-                We never multiply unconfirmed package starting prices by passenger counts or assume
-                hotel/meal inclusions.
-              </span>
-            </p>
+            <div className="p-5 space-y-4">
+              <p className="text-xs text-[#687386] leading-relaxed">
+                {activeDestinationHighlight.overview}
+              </p>
+
+              <div className="rounded-xl bg-[#F4F6F9] p-4 space-y-1">
+                <div className="flex items-baseline justify-between">
+                  <span className="text-xs font-semibold text-[#525D70]">
+                    {activePackage.pricingBasis}
+                  </span>
+                  <span className="text-2xl font-extrabold text-[#101C35]">
+                    {formatINR(activePackage.configuredAmount)}
+                  </span>
+                </div>
+                <p className="text-[11px] text-[#687386] leading-relaxed pt-1">
+                  {activePackage.priceBasisNote}
+                </p>
+              </div>
+
+              {packageDraft.bookingMode === 'shared-departure' && selectedDeparture && (
+                <div className="rounded-xl border border-[#138A64]/25 bg-[#E9F5EF]/60 p-3.5 text-xs space-y-1">
+                  <div className="flex items-baseline justify-between">
+                    <span className="font-semibold text-[#0E6F50]">Selected group coach</span>
+                    <span className="text-lg font-extrabold text-[#101C35]">
+                      {formatINR(packageDraft.seats * selectedDeparture.farePerSeat)}
+                    </span>
+                  </div>
+                  <p className="text-[#0E6F50]">
+                    {packageDraft.seats} seat(s) × {formatINR(selectedDeparture.farePerSeat)} (
+                    {selectedDeparture.code})
+                  </p>
+                </div>
+              )}
+            </div>
           </div>
         </aside>
       </div>

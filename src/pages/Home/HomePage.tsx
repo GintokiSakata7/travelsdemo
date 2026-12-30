@@ -146,58 +146,120 @@ export const HomePage: React.FC = () => {
 
   return (
     <div ref={pageRef} className="overflow-x-hidden">
-      {/* 1. CINEMATIC HERO */}
-      <section className="relative bg-[#0A1224] text-white pt-28 pb-16 sm:pt-36 sm:pb-24 lg:pt-40 lg:pb-28">
-        <div className="absolute inset-0 overflow-hidden">
-          <img
-            src="/images/hero/indian-highway-ghats-hero.webp"
-            alt="Scenic Indian mountain highway winding through lush green hills"
-            className="hero-bg-pan h-full w-full object-cover object-center opacity-85"
-            fetchPriority="high"
-          />
-          <div className="absolute inset-0 bg-gradient-to-b from-[#0A1224]/70 via-[#101C35]/50 to-[#101C35]" />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#0A1224]/85 via-[#0A1224]/40 to-transparent" />
-        </div>
+      {/* 1. ARCHITECTURAL EDITORIAL HERO (LIGHT CANVAS + DAYLIGHT PHOTOGRAPHY) */}
+      <section className="relative bg-[#FAFAF7] border-b border-[#101C35]/10">
+        <div className="safe-container py-10 sm:py-14 lg:py-16">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+            {/* Left Column: Pure Editorial Typography & Direct Journeys */}
+            <div className="lg:col-span-6 flex flex-col justify-between">
+              <div>
+                <div className="hero-stagger flex items-center gap-3 text-[11px] font-bold uppercase tracking-[0.2em] text-[#687386]">
+                  <span className="h-px w-7 bg-[#138A64]" />
+                  <span>{BUSINESS_CONFIG.brand.name} • Intercity &amp; Group Travel</span>
+                </div>
 
-        <div className="relative safe-container">
-          <div className="max-w-3xl">
-            <div className="hero-stagger inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3.5 py-1.5 text-xs font-semibold tracking-wide text-[#E9F5EF] backdrop-blur-xs">
-              <Compass className="h-3.5 w-3.5 text-[#D6AC60]" />
-              <span>{BUSINESS_CONFIG.brand.name} • Shared Departures, Private Hire & Tours</span>
+                <h1 className="hero-stagger mt-5 font-editorial text-4xl sm:text-5xl lg:text-[3.65rem] leading-[1.04] tracking-tight text-[#101C35]">
+                  Wherever You&apos;re Headed,{' '}
+                  <span className="italic text-[#138A64]">
+                    There&apos;s a Better Way to Get There.
+                  </span>
+                </h1>
+
+                <p className="hero-stagger mt-5 max-w-lg text-base sm:text-lg leading-relaxed text-[#525D70]">
+                  Reserve individual coach seats on scheduled journeys, charter a private Innova
+                  Crysta or 17-Seater Traveller, or curate a package around your dates.
+                </p>
+
+                <div className="hero-stagger mt-8 flex flex-wrap items-center gap-4">
+                  <Link
+                    to="/book"
+                    className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#138A64] px-7 py-3 text-sm font-bold text-white shadow-sm hover:bg-[#0E6F50] transition-colors"
+                  >
+                    <span>Book Your Ride</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                  <Link
+                    to="/fleet"
+                    className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[#101C35]/20 bg-white px-6 py-3 text-sm font-bold text-[#101C35] hover:border-[#101C35]/40 transition-colors"
+                  >
+                    <span>View Our Fleet</span>
+                  </Link>
+                </div>
+              </div>
+
+              {/* Clean Swiss-Style Hairline Journey Ledger */}
+              <div className="hero-stagger mt-10 pt-6 border-t border-[#101C35]/12 grid grid-cols-3 gap-4 sm:gap-6">
+                <Link to="/book/seats" className="group block">
+                  <span className="text-[11px] font-mono font-bold text-[#138A64]">01</span>
+                  <p className="mt-0.5 text-xs sm:text-sm font-bold text-[#101C35] group-hover:text-[#138A64] transition-colors">
+                    Shared Seats
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[#687386]">
+                    {openDepartures.length} open departures
+                  </p>
+                </Link>
+
+                <Link to="/book/private" className="group block">
+                  <span className="text-[11px] font-mono font-bold text-[#138A64]">02</span>
+                  <p className="mt-0.5 text-xs sm:text-sm font-bold text-[#101C35] group-hover:text-[#138A64] transition-colors">
+                    Private Fleet
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[#687386]">7 &amp; 17-Seater AC</p>
+                </Link>
+
+                <Link to="/book/package" className="group block">
+                  <span className="text-[11px] font-mono font-bold text-[#138A64]">03</span>
+                  <p className="mt-0.5 text-xs sm:text-sm font-bold text-[#101C35] group-hover:text-[#138A64] transition-colors">
+                    Tour Packages
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[#687386]">4 Destinations</p>
+                </Link>
+              </div>
             </div>
 
-            <h1 className="hero-stagger mt-5 font-editorial text-4xl sm:text-5xl lg:text-6xl leading-[1.08] tracking-tight text-white">
-              Wherever You&apos;re Headed,
-              <br />
-              <span className="text-[#E9F5EF]">There&apos;s a Better Way to Get There.</span>
-            </h1>
+            {/* Right Column: Clean Daylight Architectural Photo Composition */}
+            <div className="lg:col-span-6 space-y-3.5">
+              <div className="overflow-hidden rounded-2xl border border-[#101C35]/10 bg-white shadow-sm">
+                <img
+                  src="/images/experiences/fare-road-journey.webp"
+                  alt="Winding scenic Indian mountain road through emerald tea plantations under soft mist"
+                  className="hero-bg-pan w-full aspect-[16/10] object-cover object-center"
+                  fetchPriority="high"
+                />
+              </div>
 
-            <p className="hero-stagger mt-5 max-w-2xl text-base sm:text-lg leading-relaxed text-white/85">
-              Book a seat on a scheduled journey, hire a private vehicle for your group, or explore
-              a destination package built around your travel plans.
-            </p>
-
-            <div className="hero-stagger mt-8 flex flex-col sm:flex-row gap-3.5">
-              <a
-                href="#travel-options"
-                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#138A64] px-6 py-3 text-sm font-bold text-white shadow-lg hover:bg-[#0E6F50] transition-colors"
-              >
-                <span>Explore Travel Options</span>
-                <ArrowRight className="h-4 w-4" />
-              </a>
-              <Link
-                to="/fleet"
-                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-white/30 bg-white/10 px-6 py-3 text-sm font-semibold text-white hover:bg-white/20 transition-colors backdrop-blur-xs"
-              >
-                <span>View Our Fleet</span>
-              </Link>
+              <div className="grid grid-cols-12 gap-3.5 items-stretch">
+                <div className="col-span-7 overflow-hidden rounded-2xl border border-[#101C35]/10 bg-white shadow-sm">
+                  <img
+                    src="/images/destinations/araku-valley-hills.webp"
+                    alt="Sunlit green hills and scenic countryside along the Araku route"
+                    className="w-full h-full aspect-[16/10] object-cover"
+                  />
+                </div>
+                <Link
+                  to="/book/private"
+                  className="col-span-5 rounded-2xl bg-[#101C35] text-white p-4 sm:p-5 flex flex-col justify-between hover:bg-[#18294A] transition-colors"
+                >
+                  <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#D6AC60]">
+                    Custom Quotes
+                  </span>
+                  <div>
+                    <p className="font-editorial text-lg sm:text-xl leading-snug">
+                      Every route quoted upfront.
+                    </p>
+                    <span className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[#E9F5EF]">
+                      Plan private trip <ArrowRight className="h-3.5 w-3.5" />
+                    </span>
+                  </div>
+                </Link>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
       {/* 2. THREE PRIMARY TRAVEL CHOICES */}
-      <section id="travel-options" className="relative -mt-8 sm:-mt-12 pb-16 sm:pb-24">
+      <section id="travel-options" className="relative py-14 sm:py-20 bg-white border-b border-[#101C35]/10">
         <div className="safe-container space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
             {/* Choice 1 — Featured large split panel: BOOK A SEAT */}

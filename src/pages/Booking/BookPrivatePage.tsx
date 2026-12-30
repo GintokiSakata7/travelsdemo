@@ -3,10 +3,15 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowRight,
+  Calendar,
   CheckCircle2,
+  Clock,
   Info,
+  Luggage,
+  MapPin,
   ShieldCheck,
   User,
+  Users,
 } from 'lucide-react';
 import { type VehicleCategoryId } from '../../config/business';
 import { BookingModeHeader } from '../../components/booking/BookingModeHeader';
@@ -88,7 +93,7 @@ export const BookPrivatePage: React.FC = () => {
     }
     if (privateHireDraft.passengers > selectedVehicle.seats) {
       setError(
-        `${selectedVehicle.name} fits up to ${selectedVehicle.seats} passengers. Switch to 17-Seater Traveller or adjust passengers.`
+        `${selectedVehicle.name} fits up to ${selectedVehicle.seats} passengers. Switch to 17-Seater Traveller or reduce headcount.`
       );
       return false;
     }
@@ -124,43 +129,43 @@ export const BookPrivatePage: React.FC = () => {
     <div className="bg-[#FAFAF7] min-h-screen pb-24">
       <BookingModeHeader
         activeMode="private"
-        title="Hire an Exclusive Private Vehicle"
-        subtitle="Book the entire vehicle cabin for your group. Request a transparent operator quote without assumed km multipliers."
+        title="Hire a Private Vehicle"
+        subtitle="Book the full vehicle exclusively for your group and receive an itemized trip quotation."
       />
 
-      <div className="safe-container mt-6 sm:mt-8 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+      <div className="safe-container mt-6 sm:mt-8 grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-8 items-start">
         <div className="lg:col-span-8 space-y-5 min-w-0">
-          {/* Calm 2-Step Inline Progress Indicator */}
-          <div className="flex items-center gap-2 text-xs font-bold">
+          {/* Calm Step Pill */}
+          <div className="flex items-center gap-2 text-xs font-semibold">
             <button
               type="button"
               onClick={() => setStep(1)}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 cursor-pointer transition-colors ${
+              className={`rounded-full px-4 py-1.5 cursor-pointer transition-colors ${
                 step === 1
                   ? 'bg-[#101C35] text-white'
                   : 'bg-white border border-[#101C35]/15 text-[#101C35]'
               }`}
             >
-              <span>1. Route &amp; Vehicle</span>
+              1. Trip &amp; Vehicle
             </button>
             <span className="text-[#687386]">→</span>
             <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 ${
+              className={`rounded-full px-4 py-1.5 ${
                 step === 2
                   ? 'bg-[#101C35] text-white'
                   : 'bg-white border border-[#101C35]/10 text-[#687386]'
               }`}
             >
-              <span>2. Contact &amp; Quote Request</span>
+              2. Contact &amp; Request Quote
             </span>
           </div>
 
           {step === 1 && (
-            <div className="rounded-2xl border border-[#101C35]/12 bg-white p-5 sm:p-7 shadow-xs space-y-6">
-              {/* Segmented Journey Type Selector */}
+            <div className="rounded-2xl border border-[#101C35]/10 bg-white p-5 sm:p-7 shadow-xs space-y-6">
+              {/* Segmented Journey Type Strip */}
               <div>
-                <span className="block text-[11px] font-bold uppercase tracking-wider text-[#687386] mb-2">
-                  Journey Type
+                <span className="block text-xs font-semibold text-[#525D70] mb-2">
+                  Trip type
                 </span>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {(
@@ -177,10 +182,10 @@ export const BookPrivatePage: React.FC = () => {
                         key={jt}
                         type="button"
                         onClick={() => updatePrivateHireDraft({ journeyType: jt })}
-                        className={`min-h-[44px] rounded-xl border px-3 text-xs font-bold cursor-pointer transition-colors ${
+                        className={`min-h-[42px] rounded-xl px-3 text-xs font-semibold cursor-pointer transition-all ${
                           active
-                            ? 'border-[#138A64] bg-[#E9F5EF] text-[#0E6F50]'
-                            : 'border-[#101C35]/12 bg-[#FAFAF7] text-[#101C35] hover:border-[#101C35]/30'
+                            ? 'bg-[#101C35] text-white shadow-xs'
+                            : 'bg-[#F4F6F9] text-[#525D70] hover:text-[#101C35]'
                         }`}
                       >
                         {jt}
@@ -190,49 +195,48 @@ export const BookPrivatePage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Clean Route & Dates Grid */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label
-                    htmlFor="priv-pickup"
-                    className="block text-xs font-bold uppercase tracking-wider text-[#687386] mb-1.5"
-                  >
-                    Pickup City / Area *
+              {/* Grouped Route Input Row */}
+              <div className="rounded-2xl border border-[#101C35]/12 divide-y sm:divide-y-0 sm:divide-x divide-[#101C35]/10 grid grid-cols-1 sm:grid-cols-2 overflow-hidden">
+                <div className="px-4 py-3">
+                  <label htmlFor="priv-pickup" className="block text-xs font-semibold text-[#525D70]">
+                    Pickup city or area *
                   </label>
-                  <input
-                    id="priv-pickup"
-                    type="text"
-                    value={privateHireDraft.pickup}
-                    onChange={(e) => updatePrivateHireDraft({ pickup: e.target.value })}
-                    placeholder="e.g. Hyderabad (Jubilee Hills)"
-                    className="h-12 w-full rounded-xl border border-[#101C35]/15 bg-[#FAFAF7] px-4 text-sm focus:border-[#138A64] focus:bg-white focus:outline-none"
-                  />
+                  <div className="mt-1 flex items-center gap-2">
+                    <MapPin className="h-4 w-4 text-[#138A64] shrink-0" />
+                    <input
+                      id="priv-pickup"
+                      type="text"
+                      value={privateHireDraft.pickup}
+                      onChange={(e) => updatePrivateHireDraft({ pickup: e.target.value })}
+                      placeholder="e.g. Hyderabad (Jubilee Hills)"
+                      className="w-full text-sm font-medium text-[#101C35] focus:outline-none"
+                    />
+                  </div>
                 </div>
-                <div>
-                  <label
-                    htmlFor="priv-dest"
-                    className="block text-xs font-bold uppercase tracking-wider text-[#687386] mb-1.5"
-                  >
+                <div className="px-4 py-3">
+                  <label htmlFor="priv-dest" className="block text-xs font-semibold text-[#525D70]">
                     Destination *
                   </label>
-                  <input
-                    id="priv-dest"
-                    type="text"
-                    value={privateHireDraft.destination}
-                    onChange={(e) => updatePrivateHireDraft({ destination: e.target.value })}
-                    placeholder="e.g. Tirupati, Goa, Araku Valley"
-                    className="h-12 w-full rounded-xl border border-[#101C35]/15 bg-[#FAFAF7] px-4 text-sm focus:border-[#138A64] focus:bg-white focus:outline-none"
-                  />
+                  <div className="mt-1 flex items-center gap-2">
+                    <MapPin className="h-4 w-4 text-[#D6AC60] shrink-0" />
+                    <input
+                      id="priv-dest"
+                      type="text"
+                      value={privateHireDraft.destination}
+                      onChange={(e) => updatePrivateHireDraft({ destination: e.target.value })}
+                      placeholder="e.g. Tirupati, Goa, Araku Valley"
+                      className="w-full text-sm font-medium text-[#101C35] focus:outline-none"
+                    />
+                  </div>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div>
-                  <label
-                    htmlFor="priv-date"
-                    className="block text-xs font-bold uppercase tracking-wider text-[#687386] mb-1.5"
-                  >
-                    Start Date *
+              {/* Grouped Schedule & Capacity Strip */}
+              <div className="rounded-2xl border border-[#101C35]/12 divide-y sm:divide-y-0 sm:divide-x divide-[#101C35]/10 grid grid-cols-1 sm:grid-cols-3 overflow-hidden">
+                <div className="px-4 py-3">
+                  <label htmlFor="priv-date" className="flex items-center gap-1.5 text-xs font-semibold text-[#525D70]">
+                    <Calendar className="h-3.5 w-3.5 text-[#138A64]" />
+                    <span>Start date *</span>
                   </label>
                   <input
                     id="priv-date"
@@ -240,31 +244,27 @@ export const BookPrivatePage: React.FC = () => {
                     min={getTodayIsoDate(0)}
                     value={privateHireDraft.travelDate}
                     onChange={(e) => updatePrivateHireDraft({ travelDate: e.target.value })}
-                    className="h-12 w-full rounded-xl border border-[#101C35]/15 bg-[#FAFAF7] px-3 text-sm"
+                    className="mt-1 w-full text-sm font-medium text-[#101C35] focus:outline-none"
                   />
                 </div>
-                <div>
-                  <label
-                    htmlFor="priv-time"
-                    className="block text-xs font-bold uppercase tracking-wider text-[#687386] mb-1.5"
-                  >
-                    Pickup Time *
+                <div className="px-4 py-3">
+                  <label htmlFor="priv-time" className="flex items-center gap-1.5 text-xs font-semibold text-[#525D70]">
+                    <Clock className="h-3.5 w-3.5 text-[#138A64]" />
+                    <span>Pickup time *</span>
                   </label>
                   <input
                     id="priv-time"
                     type="time"
                     value={privateHireDraft.pickupTime}
                     onChange={(e) => updatePrivateHireDraft({ pickupTime: e.target.value })}
-                    className="h-12 w-full rounded-xl border border-[#101C35]/15 bg-[#FAFAF7] px-3 text-sm"
+                    className="mt-1 w-full text-sm font-medium text-[#101C35] focus:outline-none"
                   />
                 </div>
                 {needsReturnDate ? (
-                  <div>
-                    <label
-                      htmlFor="priv-return"
-                      className="block text-xs font-bold uppercase tracking-wider text-[#687386] mb-1.5"
-                    >
-                      Return Date *
+                  <div className="px-4 py-3">
+                    <label htmlFor="priv-return" className="flex items-center gap-1.5 text-xs font-semibold text-[#525D70]">
+                      <Calendar className="h-3.5 w-3.5 text-[#138A64]" />
+                      <span>Return date *</span>
                     </label>
                     <input
                       id="priv-return"
@@ -272,16 +272,14 @@ export const BookPrivatePage: React.FC = () => {
                       min={privateHireDraft.travelDate}
                       value={privateHireDraft.returnDate}
                       onChange={(e) => updatePrivateHireDraft({ returnDate: e.target.value })}
-                      className="h-12 w-full rounded-xl border border-[#101C35]/15 bg-[#FAFAF7] px-3 text-sm"
+                      className="mt-1 w-full text-sm font-medium text-[#101C35] focus:outline-none"
                     />
                   </div>
                 ) : (
-                  <div>
-                    <label
-                      htmlFor="priv-pax"
-                      className="block text-xs font-bold uppercase tracking-wider text-[#687386] mb-1.5"
-                    >
-                      Passengers
+                  <div className="px-4 py-3">
+                    <label htmlFor="priv-pax" className="flex items-center gap-1.5 text-xs font-semibold text-[#525D70]">
+                      <Users className="h-3.5 w-3.5 text-[#138A64]" />
+                      <span>Passengers</span>
                     </label>
                     <input
                       id="priv-pax"
@@ -294,20 +292,19 @@ export const BookPrivatePage: React.FC = () => {
                           passengers: Math.max(1, Math.min(17, Number(e.target.value) || 1)),
                         })
                       }
-                      className="h-12 w-full rounded-xl border border-[#101C35]/15 bg-[#FAFAF7] px-4 text-sm"
+                      className="mt-1 w-full text-sm font-medium text-[#101C35] focus:outline-none"
                     />
                   </div>
                 )}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              {/* Group Size & Optional Stops Strip */}
+              <div className="rounded-2xl border border-[#101C35]/12 divide-y sm:divide-y-0 sm:divide-x divide-[#101C35]/10 grid grid-cols-1 sm:grid-cols-3 overflow-hidden">
                 {needsReturnDate && (
-                  <div>
-                    <label
-                      htmlFor="priv-pax-rt"
-                      className="block text-xs font-bold uppercase tracking-wider text-[#687386] mb-1.5"
-                    >
-                      Passengers
+                  <div className="px-4 py-3">
+                    <label htmlFor="priv-pax-rt" className="flex items-center gap-1.5 text-xs font-semibold text-[#525D70]">
+                      <Users className="h-3.5 w-3.5 text-[#138A64]" />
+                      <span>Passengers</span>
                     </label>
                     <input
                       id="priv-pax-rt"
@@ -320,16 +317,14 @@ export const BookPrivatePage: React.FC = () => {
                           passengers: Math.max(1, Math.min(17, Number(e.target.value) || 1)),
                         })
                       }
-                      className="h-12 w-full rounded-xl border border-[#101C35]/15 bg-[#FAFAF7] px-4 text-sm"
+                      className="mt-1 w-full text-sm font-medium text-[#101C35] focus:outline-none"
                     />
                   </div>
                 )}
-                <div>
-                  <label
-                    htmlFor="priv-bags"
-                    className="block text-xs font-bold uppercase tracking-wider text-[#687386] mb-1.5"
-                  >
-                    Luggage Bags
+                <div className="px-4 py-3">
+                  <label htmlFor="priv-bags" className="flex items-center gap-1.5 text-xs font-semibold text-[#525D70]">
+                    <Luggage className="h-3.5 w-3.5 text-[#138A64]" />
+                    <span>Luggage bags</span>
                   </label>
                   <input
                     id="priv-bags"
@@ -342,15 +337,12 @@ export const BookPrivatePage: React.FC = () => {
                         luggageBags: Math.max(0, Math.min(30, Number(e.target.value) || 0)),
                       })
                     }
-                    className="h-12 w-full rounded-xl border border-[#101C35]/15 bg-[#FAFAF7] px-4 text-sm"
+                    className="mt-1 w-full text-sm font-medium text-[#101C35] focus:outline-none"
                   />
                 </div>
-                <div className={needsReturnDate ? '' : 'sm:col-span-2'}>
-                  <label
-                    htmlFor="priv-stops"
-                    className="block text-xs font-bold uppercase tracking-wider text-[#687386] mb-1.5"
-                  >
-                    Stops (Optional)
+                <div className={`px-4 py-3 ${needsReturnDate ? '' : 'sm:col-span-2'}`}>
+                  <label htmlFor="priv-stops" className="block text-xs font-semibold text-[#525D70]">
+                    Planned halts / stops (optional)
                   </label>
                   <input
                     id="priv-stops"
@@ -358,15 +350,15 @@ export const BookPrivatePage: React.FC = () => {
                     value={privateHireDraft.intermediateStops}
                     onChange={(e) => updatePrivateHireDraft({ intermediateStops: e.target.value })}
                     placeholder="e.g. Kurnool, Srisailam, Borra Caves"
-                    className="h-12 w-full rounded-xl border border-[#101C35]/15 bg-[#FAFAF7] px-4 text-sm"
+                    className="mt-1 w-full text-sm text-[#101C35] focus:outline-none"
                   />
                 </div>
               </div>
 
-              {/* Integrated Vehicle Selection Cards */}
+              {/* Clean Vehicle Category Selection */}
               <div>
-                <span className="block text-[11px] font-bold uppercase tracking-wider text-[#687386] mb-2">
-                  Choose Exclusive Vehicle Category
+                <span className="block text-xs font-semibold text-[#525D70] mb-2">
+                  Choose exclusive vehicle
                 </span>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   {vehicleCategories.map((vc) => {
@@ -377,10 +369,10 @@ export const BookPrivatePage: React.FC = () => {
                         key={vc.id}
                         type="button"
                         onClick={() => updatePrivateHireDraft({ vehicleCategoryId: vc.id })}
-                        className={`rounded-2xl border-2 p-3.5 text-left transition-all cursor-pointer flex items-center gap-3.5 ${
+                        className={`rounded-2xl p-3.5 text-left transition-all cursor-pointer flex items-center gap-3.5 ${
                           active
-                            ? 'border-[#138A64] bg-[#E9F5EF]/50 shadow-xs'
-                            : 'border-[#101C35]/12 bg-[#FAFAF7] hover:border-[#101C35]/30'
+                            ? 'ring-2 ring-[#138A64] bg-[#E9F5EF]/35 shadow-xs'
+                            : 'border border-[#101C35]/12 bg-[#FAFAF7] hover:border-[#101C35]/30'
                         }`}
                       >
                         <div className="w-24 shrink-0 overflow-hidden rounded-xl">
@@ -401,8 +393,8 @@ export const BookPrivatePage: React.FC = () => {
                             }`}
                           >
                             {overCapacity
-                              ? `Capacity limit (${vc.seats} seats)`
-                              : 'Exclusive cabin'}
+                              ? `Fits max ${vc.seats} passengers`
+                              : 'Full cabin reserved for you'}
                           </span>
                         </div>
                       </button>
@@ -425,7 +417,7 @@ export const BookPrivatePage: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleContinueContact}
-                  className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-[#138A64] px-7 text-sm font-bold text-white hover:bg-[#0E6F50] cursor-pointer"
+                  className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-[#138A64] px-7 text-sm font-bold text-white hover:bg-[#0E6F50] cursor-pointer shadow-sm"
                 >
                   <span>Continue to Contact &amp; Quote</span>
                   <ArrowRight className="h-4 w-4" />
@@ -434,12 +426,12 @@ export const BookPrivatePage: React.FC = () => {
             </div>
           )}
 
-          {/* STEP 2: CONTACT INFO & SUBMIT */}
+          {/* STEP 2 */}
           {step === 2 && (
-            <div className="rounded-2xl border border-[#101C35]/12 bg-white p-5 sm:p-7 shadow-xs space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#FAFAF7] border border-[#101C35]/10 px-4 py-3">
+            <div className="rounded-2xl border border-[#101C35]/10 bg-white p-5 sm:p-7 shadow-xs space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#F4F6F9] px-4 py-3">
                 <div>
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#138A64]">
+                  <span className="text-xs font-semibold text-[#138A64]">
                     {privateHireDraft.journeyType} • {selectedVehicle.shortName}
                   </span>
                   <p className="text-sm font-bold text-[#101C35]">
@@ -452,12 +444,12 @@ export const BookPrivatePage: React.FC = () => {
                   onClick={() => setStep(1)}
                   className="text-xs font-bold text-[#138A64] hover:underline cursor-pointer"
                 >
-                  ← Edit Route / Vehicle
+                  Edit itinerary
                 </button>
               </div>
 
               {approvedIllustrative ? (
-                <div className="rounded-xl border border-[#138A64]/30 bg-[#E9F5EF] p-4 flex items-start gap-3">
+                <div className="rounded-xl border border-[#138A64]/25 bg-[#E9F5EF]/70 p-4 flex items-start gap-3">
                   <CheckCircle2 className="h-5 w-5 text-[#138A64] shrink-0 mt-0.5" />
                   <div className="text-xs text-[#0E6F50]">
                     <p className="font-bold">
@@ -468,46 +460,38 @@ export const BookPrivatePage: React.FC = () => {
                   </div>
                 </div>
               ) : (
-                <div className="rounded-xl border border-[#101C35]/12 bg-[#FAFAF7] p-4 flex items-start gap-3">
+                <div className="rounded-xl border border-[#101C35]/10 bg-[#FAFAF7] p-4 flex items-start gap-3">
                   <Info className="h-5 w-5 text-[#138A64] shrink-0 mt-0.5" />
                   <div className="text-xs text-[#687386]">
-                    <p className="font-bold text-[#101C35]">
-                      Operator Custom Quotation (Zero Hidden Formulas)
-                    </p>
+                    <p className="font-bold text-[#101C35]">Tailored Operator Quotation</p>
                     <p className="mt-1">
-                      Submit your trip details to open an official request in Admin → Quote
-                      Requests, where fuel, bata, tolls, and permits are confirmed transparently.
+                      Submit your trip details to receive an itemized quotation clarifying fuel,
+                      tolls, parking, and driver allowances before confirming.
                     </p>
                   </div>
                 </div>
               )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label
-                    htmlFor="priv-name"
-                    className="block text-xs font-bold uppercase tracking-wider text-[#687386] mb-1.5"
-                  >
-                    Full Name *
+              <div className="rounded-2xl border border-[#101C35]/12 divide-y sm:divide-y-0 sm:divide-x divide-[#101C35]/10 grid grid-cols-1 sm:grid-cols-2 overflow-hidden">
+                <div className="px-4 py-3">
+                  <label htmlFor="priv-name" className="block text-xs font-semibold text-[#525D70]">
+                    Full name *
                   </label>
-                  <div className="relative">
-                    <User className="h-4 w-4 text-[#687386] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <div className="mt-1 flex items-center gap-2">
+                    <User className="h-4 w-4 text-[#687386] shrink-0" />
                     <input
                       id="priv-name"
                       type="text"
                       value={privateHireDraft.customerName}
                       onChange={(e) => updatePrivateHireDraft({ customerName: e.target.value })}
                       placeholder="Full name"
-                      className="h-12 w-full rounded-xl border border-[#101C35]/15 bg-[#FAFAF7] pl-10 pr-4 text-sm focus:border-[#138A64] focus:bg-white focus:outline-none"
+                      className="w-full text-sm font-medium text-[#101C35] focus:outline-none"
                     />
                   </div>
                 </div>
-                <div>
-                  <label
-                    htmlFor="priv-phone"
-                    className="block text-xs font-bold uppercase tracking-wider text-[#687386] mb-1.5"
-                  >
-                    Mobile Number *
+                <div className="px-4 py-3">
+                  <label htmlFor="priv-phone" className="block text-xs font-semibold text-[#525D70]">
+                    Mobile number *
                   </label>
                   <input
                     id="priv-phone"
@@ -515,18 +499,15 @@ export const BookPrivatePage: React.FC = () => {
                     value={privateHireDraft.customerPhone}
                     onChange={(e) => updatePrivateHireDraft({ customerPhone: e.target.value })}
                     placeholder="10-digit mobile number"
-                    className="h-12 w-full rounded-xl border border-[#101C35]/15 bg-[#FAFAF7] px-4 text-sm focus:border-[#138A64] focus:bg-white focus:outline-none"
+                    className="mt-1 w-full text-sm font-medium text-[#101C35] focus:outline-none"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label
-                    htmlFor="priv-email"
-                    className="block text-xs font-bold uppercase tracking-wider text-[#687386] mb-1.5"
-                  >
-                    Email Address (Optional)
+              <div className="rounded-2xl border border-[#101C35]/12 divide-y sm:divide-y-0 sm:divide-x divide-[#101C35]/10 grid grid-cols-1 sm:grid-cols-2 overflow-hidden">
+                <div className="px-4 py-3">
+                  <label htmlFor="priv-email" className="block text-xs font-semibold text-[#525D70]">
+                    Email address (optional)
                   </label>
                   <input
                     id="priv-email"
@@ -534,15 +515,12 @@ export const BookPrivatePage: React.FC = () => {
                     value={privateHireDraft.customerEmail}
                     onChange={(e) => updatePrivateHireDraft({ customerEmail: e.target.value })}
                     placeholder="guest@example.com"
-                    className="h-12 w-full rounded-xl border border-[#101C35]/15 bg-[#FAFAF7] px-4 text-sm"
+                    className="mt-1 w-full text-sm text-[#101C35] focus:outline-none"
                   />
                 </div>
-                <div>
-                  <label
-                    htmlFor="priv-reqs"
-                    className="block text-xs font-bold uppercase tracking-wider text-[#687386] mb-1.5"
-                  >
-                    Special Requirements (Optional)
+                <div className="px-4 py-3">
+                  <label htmlFor="priv-reqs" className="block text-xs font-semibold text-[#525D70]">
+                    Special requests (optional)
                   </label>
                   <input
                     id="priv-reqs"
@@ -551,8 +529,8 @@ export const BookPrivatePage: React.FC = () => {
                     onChange={(e) =>
                       updatePrivateHireDraft({ specialRequirements: e.target.value })
                     }
-                    placeholder="Senior halts, luggage rack, morning departure..."
-                    className="h-12 w-full rounded-xl border border-[#101C35]/15 bg-[#FAFAF7] px-4 text-sm"
+                    placeholder="Senior halts, roof carrier, morning pickup"
+                    className="mt-1 w-full text-sm text-[#101C35] focus:outline-none"
                   />
                 </div>
               </div>
@@ -571,14 +549,14 @@ export const BookPrivatePage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setStep(1)}
-                  className="min-h-[46px] rounded-xl border border-[#101C35]/15 px-5 text-sm font-semibold cursor-pointer"
+                  className="min-h-[46px] rounded-xl border border-[#101C35]/15 px-5 text-sm font-semibold text-[#101C35] cursor-pointer"
                 >
                   ← Back
                 </button>
                 <button
                   type="button"
                   onClick={handleSubmitQuoteRequest}
-                  className="inline-flex min-h-[48px] flex-1 sm:flex-initial items-center justify-center gap-2 rounded-xl bg-[#138A64] px-7 text-sm font-bold text-white hover:bg-[#0E6F50] cursor-pointer"
+                  className="inline-flex min-h-[48px] flex-1 sm:flex-initial items-center justify-center gap-2 rounded-xl bg-[#138A64] px-7 text-sm font-bold text-white hover:bg-[#0E6F50] cursor-pointer shadow-sm"
                 >
                   <ShieldCheck className="h-4.5 w-4.5" />
                   <span>
@@ -592,59 +570,66 @@ export const BookPrivatePage: React.FC = () => {
           )}
         </div>
 
-        {/* Sticky Live Itinerary Summary Panel */}
+        {/* Sticky Visual Charter Card */}
         <aside className="lg:col-span-4 lg:sticky lg:top-24">
-          <div className="rounded-2xl bg-[#101C35] text-white p-6 shadow-xl space-y-4">
-            <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#D6AC60]">
-              Private Charter Summary
-            </span>
-            <div>
-              <h3 className="font-editorial text-2xl text-white">
-                {privateHireDraft.pickup || 'Origin'} →{' '}
-                {privateHireDraft.destination || 'Destination'}
-              </h3>
-              <p className="text-xs text-white/70 mt-1">{privateHireDraft.journeyType}</p>
+          <div className="rounded-2xl border border-[#101C35]/12 bg-white overflow-hidden shadow-sm">
+            <div className="relative">
+              <ResponsiveImage
+                src={selectedVehicle.heroImage}
+                alt={selectedVehicle.name}
+                aspectClassName="aspect-[16/9]"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#101C35]/85 via-transparent to-transparent" />
+              <div className="absolute bottom-3 left-4 right-4 text-white">
+                <span className="text-[11px] font-semibold text-[#D6AC60] uppercase tracking-wider">
+                  {privateHireDraft.journeyType} • {selectedVehicle.shortName}
+                </span>
+                <h3 className="font-editorial text-xl">
+                  {privateHireDraft.pickup || 'Origin'} →{' '}
+                  {privateHireDraft.destination || 'Destination'}
+                </h3>
+              </div>
             </div>
 
-            <div className="rounded-xl bg-[#18294A] p-4 text-xs space-y-2 border border-white/10">
-              <div className="flex justify-between">
-                <span className="text-white/70">Start Date &amp; Time</span>
-                <span className="font-bold">
-                  {formatDisplayDate(privateHireDraft.travelDate)} (
-                  {formatDisplayTime(privateHireDraft.pickupTime)})
-                </span>
-              </div>
-              {needsReturnDate && (
+            <div className="p-5 space-y-4">
+              <div className="space-y-2 text-xs">
                 <div className="flex justify-between">
-                  <span className="text-white/70">Return Date</span>
-                  <span className="font-bold">{formatDisplayDate(privateHireDraft.returnDate)}</span>
+                  <span className="text-[#687386]">Start date &amp; time</span>
+                  <span className="font-semibold text-[#101C35]">
+                    {formatDisplayDate(privateHireDraft.travelDate)} (
+                    {formatDisplayTime(privateHireDraft.pickupTime)})
+                  </span>
                 </div>
-              )}
-              <div className="flex justify-between">
-                <span className="text-white/70">Vehicle</span>
-                <span className="font-bold text-[#E9F5EF]">{selectedVehicle.shortName}</span>
+                {needsReturnDate && (
+                  <div className="flex justify-between">
+                    <span className="text-[#687386]">Return date</span>
+                    <span className="font-semibold text-[#101C35]">
+                      {formatDisplayDate(privateHireDraft.returnDate)}
+                    </span>
+                  </div>
+                )}
+                <div className="flex justify-between">
+                  <span className="text-[#687386]">Group &amp; luggage</span>
+                  <span className="font-semibold text-[#101C35]">
+                    {privateHireDraft.passengers} Pax • {privateHireDraft.luggageBags} Bags
+                  </span>
+                </div>
               </div>
-              <div className="flex justify-between">
-                <span className="text-white/70">Group Size</span>
-                <span className="font-bold">
-                  {privateHireDraft.passengers} Pax • {privateHireDraft.luggageBags} Bags
-                </span>
-              </div>
-            </div>
 
-            <div className="rounded-xl border border-white/15 bg-white/10 p-4 text-xs">
-              <p className="font-bold text-[#D6AC60]">
-                {approvedIllustrative
-                  ? `Sample Quote: ${formatINR(
-                      approvedIllustrative.indicativeBasePackageCharge
-                    )} Base`
-                  : 'Custom Operator Quote'}
-              </p>
-              <p className="mt-1 text-white/75 leading-relaxed">
-                {approvedIllustrative
-                  ? 'Tolls, parking & state permits remain confirmed separately in your quote.'
-                  : 'No automated price is guessed. Operator reviews route & inclusions.'}
-              </p>
+              <div className="rounded-xl bg-[#F4F6F9] p-3.5 text-xs">
+                <p className="font-bold text-[#101C35]">
+                  {approvedIllustrative
+                    ? `Sample Quote: ${formatINR(
+                        approvedIllustrative.indicativeBasePackageCharge
+                      )} Base`
+                    : 'Custom Operator Quote'}
+                </p>
+                <p className="mt-1 text-[#687386] leading-relaxed">
+                  {approvedIllustrative
+                    ? 'Tolls, parking & permits are itemized separately on your quote preview.'
+                    : 'Your quote breaks down base hire, fuel inclusion, tolls, and allowances clearly.'}
+                </p>
+              </div>
             </div>
           </div>
         </aside>

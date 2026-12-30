@@ -9,7 +9,6 @@ import { Navbar } from '../components/navigation/Navbar';
 export const MainLayout: React.FC = () => {
   const location = useLocation();
   const prevPathRef = useRef<string>(location.pathname);
-  const isHome = location.pathname === '/';
 
   useEffect(() => {
     const prevPath = prevPathRef.current;
@@ -22,13 +21,15 @@ export const MainLayout: React.FC = () => {
       return;
     }
 
-    // Preserve current scroll position when switching between /book* tabs so the page never yanks to the top
-    const stayedWithinBookingFlow =
+    // If user clicked a mode tab while already near the top of /book/*, avoid sudden scroll jumps;
+    // otherwise start cleanly at top when navigating between routes so page headers are visible.
+    const stayedNearTopBookingTabs =
       prevPath.startsWith('/book') &&
       location.pathname.startsWith('/book') &&
-      !location.pathname.startsWith('/booking/confirmation');
+      !location.pathname.startsWith('/booking/confirmation') &&
+      window.scrollY < 160;
 
-    if (!stayedWithinBookingFlow) {
+    if (!stayedNearTopBookingTabs) {
       window.scrollTo({ top: 0, behavior: 'auto' });
     }
   }, [location.pathname, location.hash]);
@@ -45,8 +46,8 @@ export const MainLayout: React.FC = () => {
 
   return (
     <div className="flex min-h-screen flex-col bg-[#FAFAF7] text-[#101C35]">
-      <Navbar transparentOverHero={isHome} />
-      <main className={`flex-1 ${isHome ? '' : 'pt-16 sm:pt-20'}`}>
+      <Navbar transparentOverHero={false} />
+      <main className="flex-1 pt-16 sm:pt-20">
         <Outlet />
       </main>
       <Footer />
